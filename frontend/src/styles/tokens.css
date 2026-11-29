@@ -1,0 +1,59 @@
+/* Precision Editorial Studio Design Tokens */
+
+:root {
+  /* Surfaces */
+  --bg-app: #F8F8F7;
+  --bg-surface: #FFFFFF;
+  --bg-surface-subtle: #F2F2F0;
+  --bg-canvas-stage: #ECECE9;
+
+  /* Borders */
+  --border-subtle: #E5E5E2;
+  --border-strong: #D1D1CC;
+
+  /* Typography */
+  --text-primary: #141413;
+  --text-secondary: #5C5C57;
+  --text-muted: #8E8E87;
+
+  /* Accent */
+  --accent-primary: #141413;
+  --accent-primary-hover: #2C2C2A;
+  --accent-primary-text: #FFFFFF;
+  --accent-focus: #0D9488;
+  --accent-focus-soft: #F0FDFA;
+
+  /* Status */
+  --status-success: #15803D;
+  --status-warning: #B45309;
+  --status-danger: #B91C1C;
+
+  /* Radii */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+}
+
+[data-theme="dark"] {
+  --bg-app: #111110;
+  --bg-surface: #191918;
+  --bg-surface-subtle: #232321;
+  --bg-canvas-stage: #0B0B0A;
+
+  --border-subtle: #2A2A27;
+  --border-strong: #3A3A36;
+
+  --text-primary: #F5F5F3;
+  --text-secondary: #A3A39D;
+  --text-muted: #6E6E68;
+
+  --accent-primary: #F5F5F3;
+  --accent-primary-hover: #E0E0DC;
+  --accent-primary-text: #111110;
+  --accent-focus: #2DD4BF;
+  --accent-focus-soft: rgba(45, 212, 191, 0.12);
+
+  --status-success: #4ADE80;
+  --status-warning: #FBBF24;
+  --status-danger: #F87171;
+}

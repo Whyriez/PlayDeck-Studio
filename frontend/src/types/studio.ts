@@ -1,0 +1,295 @@
+export type LayoutVariant =
+  | 'hero_center'
+  | 'hero_bottom_text'
+  | 'angled_right'
+  | 'angled_left'
+  | 'floating_full'
+  | 'top_zoom_callout'
+  | 'bottom_zoom_callout'
+  | 'dual_overlap'
+  | 'split_card_editorial'
+  | 'panoramic_bridge';
+
+export type FeatureGraphicLayout =
+  | 'left_copy_right_angled_phone'
+  | 'center_app_badge_dual_peek'
+  | 'minimal_editorial_banner';
+
+export type FontPairing =
+  | 'modern_tech'
+  | 'editorial_bold'
+  | 'consumer_clean'
+  | 'expressive'
+  | 'luxury_serif';
+
+export type DeviceFrame =
+  | 'none'
+  | 'minimal_bezel'
+  | 'pixel_modern'
+  | 'clay_light'
+  | 'clay_dark'
+  | 'frameless_glass';
+
+export type BackgroundMode =
+  | 'solid'
+  | 'soft_mesh'
+  | 'aurora_waves'
+  | 'spotlight_stage'
+  | 'editorial_dots'
+  | 'editorial_grid'
+  | 'ai_backdrop';
+
+export type DecorStyle =
+  | 'minimal'
+  | 'editorial_glow'
+  | 'architectural_rings'
+  | 'bento_glass';
+
+export type ChipIcon =
+  | 'sparkles'
+  | 'shield'
+  | 'zap'
+  | 'check'
+  | 'star'
+  | 'trending'
+  | 'lock'
+  | 'bell'
+  | 'globe'
+  | 'layers'
+  | 'heart'
+  | 'clock';
+
+export interface FloatingChip {
+  text: string;
+  icon: ChipIcon;
+}
+
+export type CanvasPreset = 'phone_1080x1920' | 'phone_1080x2160' | 'tablet_1920x1200';
+export type TextAlign = 'left' | 'center' | 'right';
+export type StudioViewMode = 'single' | 'strip' | 'store_preview';
+
+export interface CanvasDimensions {
+  width: number;
+  height: number;
+  isLandscape: boolean;
+  label: string;
+}
+
+export const CANVAS_PRESETS: Record<CanvasPreset, CanvasDimensions> = {
+  phone_1080x1920: { width: 1080, height: 1920, isLandscape: false, label: 'Phone 9:16 (1080×1920)' },
+  phone_1080x2160: { width: 1080, height: 2160, isLandscape: false, label: 'Tall 9:18 (1080×2160)' },
+  tablet_1920x1200: { width: 1920, height: 1200, isLandscape: true, label: 'Tablet 10" (1920×1200)' },
+};
+
+export interface DeckTheme {
+  bg_primary: string;
+  bg_secondary: string;
+  accent_color: string;
+  headline_color: string;
+  subheadline_color: string;
+  badge_bg_color: string;
+  badge_text_color: string;
+  font_pairing: FontPairing;
+  device_frame: DeviceFrame;
+  background_mode: BackgroundMode;
+  decor_style?: DecorStyle;
+  pattern_opacity: number;
+}
+
+export interface SlideConfig {
+  show_badge: boolean;
+  text_align: TextAlign;
+  headline_scale: number;
+  device_scale: number;
+  device_offset_y: number;
+  show_shadow: boolean;
+  highlight_word?: string;
+  show_chips?: boolean;
+  floating_chips?: FloatingChip[];
+  show_slide_number?: boolean;
+  bg_mode_override: BackgroundMode | null;
+  bg_asset_id: string | null;
+  bg_prompt: string;
+  bg_scrim_opacity: number;
+  bg_blur_px: number;
+  theme_override: DeckTheme | null;
+}
+
+export interface FeatureGraphicConfig {
+  enabled: boolean;
+  layout_variant: FeatureGraphicLayout;
+  headline: string;
+  highlight_word?: string;
+  tagline: string;
+  chips?: FloatingChip[];
+  primary_screenshot_id: string | null;
+  secondary_screenshot_id: string | null;
+  bg_asset_id: string | null;
+  bg_prompt: string;
+  bg_scrim_opacity: number;
+  bg_blur_px: number;
+}
+
+export interface ASOCopy {
+  short_description: string;
+  highlights: string[];
+}
+
+export interface Screenshot {
+  id: string;
+  project_id: string;
+  file_path: string;
+  original_filename: string;
+  width: number;
+  height: number;
+  sort_order: number;
+  user_hint: string;
+  version: number;
+  created_at: string;
+}
+
+export interface Slide {
+  id: string;
+  deck_id: string;
+  sort_order: number;
+  screenshot_id: string | null;
+  secondary_screenshot_id: string | null;
+  layout_variant: LayoutVariant;
+  badge_text: string;
+  headline: string;
+  subheadline: string;
+  config: SlideConfig;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Deck {
+  id: string;
+  project_id: string;
+  language: string;
+  canvas_preset: CanvasPreset;
+  tone: string;
+  visual_style: string;
+  theme: DeckTheme;
+  feature_graphic: FeatureGraphicConfig;
+  aso_copy: ASOCopy;
+  slides: Slide[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DeckSummary {
+  id: string;
+  language: string;
+  canvas_preset: CanvasPreset;
+  slide_count: number;
+  feature_graphic_enabled: boolean;
+  updated_at: string;
+}
+
+export interface GeneratedAsset {
+  id: string;
+  project_id: string;
+  provider: string;
+  prompt: string;
+  file_path: string;
+  width: number;
+  height: number;
+  created_at: string;
+}
+
+export interface ProjectPreviewThumb {
+  file_path: string;
+  version: number;
+}
+
+export interface ProjectListItem {
+  id: string;
+  name: string;
+  slug: string;
+  pitch: string;
+  category: string;
+  extracted_palette: string[];
+  screenshot_count: number;
+  decks: DeckSummary[];
+  preview_thumbs: ProjectPreviewThumb[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProjectDetail {
+  id: string;
+  name: string;
+  slug: string;
+  pitch: string;
+  category: string;
+  extracted_palette: string[];
+  screenshots: Screenshot[];
+  decks: Deck[];
+  generated_assets: GeneratedAsset[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProviderStatus {
+  configured: boolean;
+  source: 'db' | 'env' | 'none';
+  masked_hint: string;
+  model: string;
+  key_count: number;
+  masked_keys: string[];
+}
+
+export interface ProvidersResponse {
+  gemini: ProviderStatus;
+  cloudflare: ProviderStatus;
+  pollinations: ProviderStatus;
+}
+
+export interface ProvidersUpdatePayload {
+  gemini_api_key?: string;
+  gemini_model?: string;
+  clear_gemini_db_keys?: boolean;
+  cloudflare_account_id?: string;
+  cloudflare_api_token?: string;
+  cloudflare_image_model?: string;
+  pollinations_api_key?: string;
+  pollinations_model?: string;
+}
+
+export interface ProviderTestResponse {
+  ok: boolean;
+  provider: string;
+  latency_ms: number;
+  message: string;
+}
+
+export interface AnalyzeDeckPayload {
+  language: string;
+  canvas_preset: CanvasPreset;
+  tone: string;
+  visual_style: string;
+  background_mode: BackgroundMode;
+  include_feature_graphic: boolean;
+  custom_brand_hex?: string | null;
+  device_frame_override?: DeviceFrame | null;
+}
+
+export interface SlideCopyOption {
+  badge_text: string;
+  headline: string;
+  highlight_word?: string;
+  subheadline: string;
+  callout_chips?: FloatingChip[];
+}
+
+export interface AnalyzeProgressEvent {
+  step: number;
+  total_steps: number;
+  message: string;
+}
+
+export function getAssetUrl(filePath: string, version?: number): string {
+  const base = `/api/assets/${filePath}`;
+  return version !== undefined ? `${base}?v=${version}` : base;
+}

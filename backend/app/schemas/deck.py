@@ -1,0 +1,181 @@
+"""Deck, Slide, Theme, Feature Graphic, and GeneratedAsset Pydantic schemas."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Literal, Optional
+
+from pydantic import BaseModel, Field
+
+from app.schemas.ai import (
+    BackgroundMode,
+    DecorStyle,
+    DeviceFrame,
+    FeatureGraphicLayout,
+    FloatingChip,
+    FontPairing,
+    LayoutVariant,
+)
+
+CanvasPreset = Literal["phone_1080x1920", "phone_1080x2160", "tablet_1920x1200"]
+TextAlign = Literal["left", "center", "right"]
+
+
+class DeckTheme(BaseModel):
+    bg_primary: str = "#0F172A"
+    bg_secondary: str = "#1E293B"
+    accent_color: str = "#10B981"
+    headline_color: str = "#F8FAFC"
+    subheadline_color: str = "#CBD5E1"
+    badge_bg_color: str = "rgba(16, 185, 129, 0.16)"
+    badge_text_color: str = "#34D399"
+    font_pairing: FontPairing = "modern_tech"
+    device_frame: DeviceFrame = "minimal_bezel"
+    background_mode: BackgroundMode = "aurora_waves"
+    decor_style: DecorStyle = "editorial_glow"
+    pattern_opacity: float = Field(default=0.14, ge=0.0, le=1.0)
+
+
+class SlideConfig(BaseModel):
+    show_badge: bool = True
+    text_align: TextAlign = "center"
+    headline_scale: float = Field(default=1.0, ge=0.6, le=1.6)
+    device_scale: float = Field(default=1.0, ge=0.6, le=1.4)
+    device_offset_y: int = Field(default=0, ge=-300, le=300)
+    show_shadow: bool = True
+    highlight_word: str = ""
+    show_chips: bool = True
+    floating_chips: list[FloatingChip] = Field(default_factory=list)
+    show_slide_number: bool = True
+    bg_mode_override: Optional[BackgroundMode] = None
+    bg_asset_id: Optional[str] = None
+    bg_prompt: str = ""
+    bg_scrim_opacity: float = Field(default=0.35, ge=0.0, le=0.9)
+    bg_blur_px: int = Field(default=0, ge=0, le=32)
+    theme_override: Optional[DeckTheme] = None
+
+
+class FeatureGraphicConfig(BaseModel):
+    enabled: bool = True
+    layout_variant: FeatureGraphicLayout = "left_copy_right_angled_phone"
+    headline: str = ""
+    highlight_word: str = ""
+    tagline: str = ""
+    chips: list[FloatingChip] = Field(default_factory=list)
+    primary_screenshot_id: Optional[str] = None
+    secondary_screenshot_id: Optional[str] = None
+    bg_asset_id: Optional[str] = None
+    bg_prompt: str = ""
+    bg_scrim_opacity: float = Field(default=0.35, ge=0.0, le=0.9)
+    bg_blur_px: int = Field(default=0, ge=0, le=32)
+
+
+class ASOCopy(BaseModel):
+    short_description: str = ""
+    highlights: list[str] = Field(default_factory=list)
+
+
+class SlideRead(BaseModel):
+    id: str
+    deck_id: str
+    sort_order: int
+    screenshot_id: Optional[str] = None
+    secondary_screenshot_id: Optional[str] = None
+    layout_variant: LayoutVariant
+    badge_text: str
+    headline: str
+    subheadline: str
+    config: SlideConfig
+    created_at: datetime
+    updated_at: datetime
+
+
+class SlideCreate(BaseModel):
+    duplicate_slide_id: Optional[str] = None
+    screenshot_id: Optional[str] = None
+    layout_variant: LayoutVariant = "hero_center"
+    badge_text: str = "NEW"
+    headline: str = "Highlight Key Feature"
+    subheadline: str = "Describe what users accomplish on this screen."
+
+
+class SlideUpdate(BaseModel):
+    screenshot_id: Optional[str] = None
+    secondary_screenshot_id: Optional[str] = None
+    layout_variant: Optional[LayoutVariant] = None
+    badge_text: Optional[str] = None
+    headline: Optional[str] = None
+    subheadline: Optional[str] = None
+    config: Optional[SlideConfig] = None
+    clear_secondary_screenshot: bool = False
+
+
+class DeckRead(BaseModel):
+    id: str
+    project_id: str
+    language: str
+    canvas_preset: CanvasPreset
+    tone: str
+    visual_style: str
+    theme: DeckTheme
+    feature_graphic: FeatureGraphicConfig
+    aso_copy: ASOCopy
+    slides: list[SlideRead] = Field(default_factory=list)
+    created_at: datetime
+    updated_at: datetime
+
+
+class DeckSummary(BaseModel):
+    id: str
+    language: str
+    canvas_preset: CanvasPreset
+    slide_count: int
+    feature_graphic_enabled: bool
+    updated_at: datetime
+
+
+class DeckUpdate(BaseModel):
+    language: Optional[str] = None
+    canvas_preset: Optional[CanvasPreset] = None
+    tone: Optional[str] = None
+    visual_style: Optional[str] = None
+    theme: Optional[DeckTheme] = None
+    feature_graphic: Optional[FeatureGraphicConfig] = None
+    aso_copy: Optional[ASOCopy] = None
+
+
+class ReorderSlidesRequest(BaseModel):
+    slide_ids: list[str]
+
+
+class AnalyzeDeckRequest(BaseModel):
+    language: str = "id"
+    canvas_preset: CanvasPreset = "phone_1080x1920"
+    tone: str = "clean_professional"
+    visual_style: str = "auto"
+    background_mode: BackgroundMode = "soft_mesh"
+    include_feature_graphic: bool = True
+    custom_brand_hex: Optional[str] = None
+    device_frame_override: Optional[DeviceFrame] = None
+
+
+class TranslateDeckRequest(BaseModel):
+    target_language: str = Field(min_length=2, max_length=32)
+
+
+class GenerateBackgroundRequest(BaseModel):
+    prompt: str = Field(min_length=3, max_length=4000)
+    provider: Literal["auto", "cloudflare", "pollinations"] = "auto"
+    width: Optional[int] = Field(default=None, ge=256, le=2048)
+    height: Optional[int] = Field(default=None, ge=256, le=2048)
+
+
+class GeneratedAssetRead(BaseModel):
+    id: str
+    project_id: str
+    provider: str
+    prompt: str
+    file_path: str
+    width: int
+    height: int
+    created_at: datetime
