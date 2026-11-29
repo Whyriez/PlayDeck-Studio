@@ -15,9 +15,10 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
-from app.database import get_db, init_db
+from app.database import AsyncSessionLocal, get_db, init_db
 from app.routers import assets, backgrounds, decks, projects, settings as settings_router
 from app.schemas.settings import HealthResponse
+from app.services.settings_service import warm_db_settings_cache
 
 APP_VERSION = "1.0.0"
 
@@ -25,7 +26,16 @@ APP_VERSION = "1.0.0"
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
     await init_db()
+    async with AsyncSessionLocal() as session:
+        await warm_db_settings_cache(session)
     yield
+
+
+def _parse_cors_origins(raw: str) -> list[str]:
+    trimmed = raw.strip()
+    if not trimmed or trimmed == "*":
+        return ["*"]
+    return [origin.strip().rstrip("/") for origin in trimmed.split(",") if origin.strip()]
 
 
 def create_app() -> FastAPI:
@@ -36,18 +46,23 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
+    cors_origins = _parse_cors_origins(cfg.cors_allow_origins)
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=[
-            "http://localhost:5173",
-            "http://127.0.0.1:5173",
-            "http://localhost:8000",
-            "http://127.0.0.1:8000",
-        ],
-        allow_credentials=True,
+        allow_origins=cors_origins,
+        allow_credentials=False,
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=["*"],
+        allow_private_network=True,
     )
+
+    @app.middleware("http")
+    async def private_network_access_middleware(request: Request, call_next):
+        response = await call_next(request)
+        if request.headers.get("access-control-request-private-network") == "true":
+            response.headers["Access-Control-Allow-Private-Network"] = "true"
+        return response
 
     @app.exception_handler(HTTPException)
     async def http_exception_handler(_request: Request, exc: HTTPException) -> JSONResponse:

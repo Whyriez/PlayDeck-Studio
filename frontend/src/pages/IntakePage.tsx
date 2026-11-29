@@ -80,6 +80,7 @@ function SortableScreenshotCard({ shot, index, onHintChange, onReplace, onRemove
         <img
           src={getAssetUrl(shot.file_path, shot.version)}
           alt={shot.original_filename}
+          crossOrigin="anonymous"
           className="max-h-full max-w-full object-contain rounded-[4px]"
         />
       </div>
@@ -776,6 +777,7 @@ export function IntakePage() {
                     key={s.id}
                     src={getAssetUrl(s.file_path, s.version)}
                     alt=""
+                    crossOrigin="anonymous"
                     className="h-14 w-8 object-cover rounded-[4px] border shrink-0"
                     style={{ borderColor: 'var(--border-subtle)' }}
                   />

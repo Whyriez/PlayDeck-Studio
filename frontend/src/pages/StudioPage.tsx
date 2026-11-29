@@ -10,11 +10,14 @@ import {
   Sun,
   Undo2,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { reDetectBackend } from '../api/backendConfig';
 import { api } from '../api/client';
 import { ExportModal } from '../components/export/ExportModal';
 import { TranslateModal } from '../components/export/TranslateModal';
+import { BackendConnectionModal } from '../components/settings/BackendConnectionModal';
+import { BackendStatusButton } from '../components/settings/BackendStatusButton';
 import { InspectorPanel } from '../components/studio/InspectorPanel';
 import { ScreenshotsDrawer } from '../components/studio/ScreenshotsDrawer';
 import { SlideFilmstrip } from '../components/studio/SlideFilmstrip';
@@ -48,26 +51,33 @@ export function StudioPage() {
   const [screenshotsOpen, setScreenshotsOpen] = useState(false);
   const [translateOpen, setTranslateOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [backendModalOpen, setBackendModalOpen] = useState(false);
   const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState('');
 
-  useEffect(() => {
+  const loadProject = useCallback(async () => {
     if (!projectId) return;
     setLoading(true);
+    setError(null);
     const preferredDeck = searchParams.get('deck') ?? undefined;
-    api
-      .getProject(projectId)
-      .then((proj) => {
-        if (proj.decks.length === 0) {
-          navigate(`/projects/${proj.id}/intake`, { replace: true });
-          return;
-        }
-        setProject(proj, preferredDeck);
-        setNameDraft(proj.name);
-      })
-      .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load studio'))
-      .finally(() => setLoading(false));
+    try {
+      const proj = await api.getProject(projectId);
+      if (proj.decks.length === 0) {
+        navigate(`/projects/${proj.id}/intake`, { replace: true });
+        return;
+      }
+      setProject(proj, preferredDeck);
+      setNameDraft(proj.name);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load studio');
+    } finally {
+      setLoading(false);
+    }
   }, [projectId, searchParams, navigate, setProject]);
+
+  useEffect(() => {
+    void loadProject();
+  }, [loadProject]);
 
   // Keyboard shortcuts for Undo/Redo
   useEffect(() => {
@@ -103,18 +113,43 @@ export function StudioPage() {
 
   if (error || !project) {
     return (
-      <div className="h-screen flex flex-col items-center justify-center gap-3" style={{ backgroundColor: 'var(--bg-app)' }}>
-        <p className="text-[14px]" style={{ color: 'var(--status-danger)' }}>
+      <div className="h-screen flex flex-col items-center justify-center gap-3 px-6 text-center" style={{ backgroundColor: 'var(--bg-app)' }}>
+        <p className="text-[14px] max-w-lg" style={{ color: 'var(--status-danger)' }}>
           {error ?? 'Project not found'}
         </p>
-        <button
-          type="button"
-          onClick={() => navigate('/')}
-          className="h-8 px-3 rounded-[6px] border text-[13px] cursor-pointer"
-          style={{ borderColor: 'var(--border-subtle)' }}
-        >
-          Back to Dashboard
-        </button>
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              void reDetectBackend(false).then(() => loadProject());
+            }}
+            className="h-8 px-3 rounded-[6px] text-[13px] font-medium cursor-pointer"
+            style={{ backgroundColor: 'var(--accent-primary)', color: 'var(--accent-primary-text)' }}
+          >
+            Retry Connection
+          </button>
+          <button
+            type="button"
+            onClick={() => setBackendModalOpen(true)}
+            className="h-8 px-3 rounded-[6px] border text-[13px] cursor-pointer"
+            style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
+          >
+            Configure Backend
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate('/')}
+            className="h-8 px-3 rounded-[6px] border text-[13px] cursor-pointer"
+            style={{ borderColor: 'var(--border-subtle)' }}
+          >
+            Back to Dashboard
+          </button>
+        </div>
+        <BackendConnectionModal
+          open={backendModalOpen}
+          onClose={() => setBackendModalOpen(false)}
+          onConnected={() => void loadProject()}
+        />
       </div>
     );
   }
@@ -294,6 +329,8 @@ export function StudioPage() {
             <Plus size={13} />
             <span>Re-Analyze</span>
           </button>
+
+          <BackendStatusButton compact onConnected={() => void loadProject()} />
 
           <button
             type="button"

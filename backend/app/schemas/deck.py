@@ -165,7 +165,7 @@ class TranslateDeckRequest(BaseModel):
 
 class GenerateBackgroundRequest(BaseModel):
     prompt: str = Field(min_length=3, max_length=4000)
-    provider: Literal["auto", "cloudflare", "pollinations"] = "auto"
+    provider: Literal["auto", "cloudflare"] = "cloudflare"
     width: Optional[int] = Field(default=None, ge=256, le=2048)
     height: Optional[int] = Field(default=None, ge=256, le=2048)
 

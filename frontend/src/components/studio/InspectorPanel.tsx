@@ -108,7 +108,6 @@ export function InspectorPanel({
   const [styleScope, setStyleScope] = useState<'deck' | 'slide'>('deck');
   const [regenLoading, setRegenLoading] = useState(false);
   const [regenOptions, setRegenOptions] = useState<SlideCopyOption[] | null>(null);
-  const [bgProvider, setBgProvider] = useState<'auto' | 'cloudflare' | 'pollinations'>('auto');
   const [bgLoading, setBgLoading] = useState(false);
   const [bgError, setBgError] = useState<string | null>(null);
   const uploadBgRef = useRef<HTMLInputElement>(null);
@@ -163,14 +162,14 @@ export function InspectorPanel({
       if (isBanner) {
         const res = await api.generateFeatureBackground(deck.id, {
           prompt: deck.feature_graphic.bg_prompt || 'clean editorial studio gradient background',
-          provider: bgProvider,
+          provider: 'cloudflare',
         });
         addGeneratedAsset(res.asset);
         replaceDeckFromServer(res.deck);
       } else if (activeSlide) {
         const res = await api.generateSlideBackground(activeSlide.id, {
           prompt: activeSlide.config.bg_prompt || 'minimalist editorial studio light gradient',
-          provider: bgProvider,
+          provider: 'cloudflare',
         });
         addGeneratedAsset(res.asset);
         replaceSlideFromServer(res.slide);
@@ -1243,36 +1242,19 @@ export function InspectorPanel({
                 }}
               />
 
-              <div className="grid grid-cols-2 gap-2">
-                <select
-                  value={bgProvider}
-                  onChange={(e) => setBgProvider(e.target.value as 'auto' | 'cloudflare' | 'pollinations')}
-                  className="h-8 px-2 rounded-[6px] border text-[11px]"
-                  style={{
-                    borderColor: 'var(--border-strong)',
-                    backgroundColor: 'var(--bg-surface)',
-                    color: 'var(--text-primary)',
-                  }}
-                >
-                  <option value="auto">Auto (CF → Poll)</option>
-                  <option value="cloudflare">Cloudflare FLUX</option>
-                  <option value="pollinations">Pollinations</option>
-                </select>
-
-                <button
-                  type="button"
-                  disabled={bgLoading}
-                  onClick={handleGenerateBg}
-                  className="h-8 px-2.5 rounded-[6px] text-[11px] font-medium flex items-center justify-center gap-1 cursor-pointer"
-                  style={{
-                    backgroundColor: 'var(--accent-primary)',
-                    color: 'var(--accent-primary-text)',
-                  }}
-                >
-                  {bgLoading ? <Loader2 size={12} className="animate-spin" /> : <Wand2 size={12} />}
-                  Generate
-                </button>
-              </div>
+              <button
+                type="button"
+                disabled={bgLoading}
+                onClick={handleGenerateBg}
+                className="w-full h-8 px-3 rounded-[6px] text-[12px] font-medium flex items-center justify-center gap-1.5 cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--accent-primary)',
+                  color: 'var(--accent-primary-text)',
+                }}
+              >
+                {bgLoading ? <Loader2 size={12} className="animate-spin" /> : <Wand2 size={12} />}
+                Generate Backdrop (Cloudflare FLUX)
+              </button>
 
               <input
                 ref={uploadBgRef}
@@ -1429,6 +1411,7 @@ export function InspectorPanel({
                         <img
                           src={getAssetUrl(asset.file_path)}
                           alt={asset.prompt}
+                          crossOrigin="anonymous"
                           className="w-full h-full object-cover"
                         />
                       </button>

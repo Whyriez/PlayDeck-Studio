@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import re
 import time
 from dataclasses import dataclass
@@ -13,14 +14,16 @@ from google.genai import types
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import get_settings
+from app.config import get_settings, register_cache_clear_hook
 from app.models.settings import AppSetting
 from app.schemas.settings import (
     ProvidersResponse,
     ProviderStatus,
     ProvidersUpdateRequest,
     ProviderTestResponse,
+    S3StorageStatus,
 )
+from app.services.s3_client import S3Config, StorageError, get_s3_client, is_placeholder_secret
 
 SETTING_KEYS = {
     "gemini_api_key",
@@ -28,9 +31,23 @@ SETTING_KEYS = {
     "cloudflare_account_id",
     "cloudflare_api_token",
     "cloudflare_image_model",
-    "pollinations_api_key",
-    "pollinations_model",
+    "aws_access_key_id",
+    "aws_secret_access_key",
+    "aws_default_region",
+    "aws_bucket",
+    "aws_endpoint",
+    "aws_use_path_style_endpoint",
+    "aws_key_prefix",
 }
+
+_db_settings_cache: dict[str, str] = {}
+
+
+def clear_runtime_settings_cache() -> None:
+    _db_settings_cache.clear()
+
+
+register_cache_clear_hook(clear_runtime_settings_cache)
 
 
 def parse_api_keys(raw: str | None) -> list[str]:
@@ -55,8 +72,6 @@ class EffectiveProviderConfig:
     cloudflare_account_id: str
     cloudflare_api_token: str
     cloudflare_image_model: str
-    pollinations_api_key: str
-    pollinations_model: str
     sources: dict[str, Literal["db", "env", "none"]]
 
 
@@ -71,7 +86,63 @@ def mask_secret(value: str) -> str:
 
 async def _load_db_settings(db: AsyncSession) -> dict[str, str]:
     rows = (await db.execute(select(AppSetting))).scalars().all()
-    return {row.key: row.value for row in rows}
+    data = {row.key: row.value for row in rows}
+    _db_settings_cache.clear()
+    _db_settings_cache.update(data)
+    return data
+
+
+async def warm_db_settings_cache(db: AsyncSession) -> None:
+    await _load_db_settings(db)
+
+
+def get_effective_s3_config() -> tuple[S3Config, Literal["db", "env", "none"]]:
+    """Synchronously resolve effective S3 configuration (DB override > .env)."""
+    env = get_settings()
+    db_map = _db_settings_cache
+
+    def pick_str(key: str, env_val: str) -> tuple[str, bool]:
+        db_val = db_map.get(key, "").strip()
+        if db_val:
+            return db_val, True
+        return (env_val or "").strip(), False
+
+    access_key, ak_db = pick_str("aws_access_key_id", env.aws_access_key_id)
+    secret_key, sk_db = pick_str("aws_secret_access_key", env.aws_secret_access_key)
+    region, reg_db = pick_str("aws_default_region", env.aws_default_region)
+    bucket, bkt_db = pick_str("aws_bucket", env.aws_bucket)
+    endpoint, ep_db = pick_str("aws_endpoint", env.aws_endpoint)
+    prefix, pfx_db = pick_str("aws_key_prefix", env.aws_key_prefix)
+
+    raw_path_style = db_map.get("aws_use_path_style_endpoint", "").strip().lower()
+    if raw_path_style in {"true", "1", "yes"}:
+        use_path_style = True
+        ps_db = True
+    elif raw_path_style in {"false", "0", "no"}:
+        use_path_style = False
+        ps_db = True
+    else:
+        use_path_style = bool(env.aws_use_path_style_endpoint)
+        ps_db = False
+
+    cfg = S3Config(
+        access_key_id=access_key,
+        secret_access_key=secret_key,
+        region=region or "us-east-1",
+        bucket=bucket,
+        endpoint=endpoint,
+        use_path_style=use_path_style,
+        key_prefix=prefix,
+    )
+
+    if not cfg.is_configured:
+        source: Literal["db", "env", "none"] = "none"
+    elif any((ak_db, sk_db, reg_db, bkt_db, ep_db, pfx_db, ps_db)):
+        source = "db"
+    else:
+        source = "env"
+
+    return cfg, source
 
 
 async def get_effective_provider_config(db: AsyncSession) -> EffectiveProviderConfig:
@@ -100,8 +171,6 @@ async def get_effective_provider_config(db: AsyncSession) -> EffectiveProviderCo
     cf_account, cf_acc_src = resolve("cloudflare_account_id", env.cloudflare_account_id)
     cf_token, cf_tok_src = resolve("cloudflare_api_token", env.cloudflare_api_token)
     cf_model, _ = resolve("cloudflare_image_model", env.cloudflare_image_model)
-    poll_key, poll_src = resolve("pollinations_api_key", env.pollinations_api_key)
-    poll_model, _ = resolve("pollinations_model", env.pollinations_model)
 
     cf_src: Literal["db", "env", "none"] = "none"
     if cf_account and cf_token:
@@ -114,18 +183,16 @@ async def get_effective_provider_config(db: AsyncSession) -> EffectiveProviderCo
         cloudflare_account_id=cf_account,
         cloudflare_api_token=cf_token,
         cloudflare_image_model=cf_model or "@cf/black-forest-labs/flux-1-schnell",
-        pollinations_api_key=poll_key,
-        pollinations_model=poll_model or "flux",
         sources={
             "gemini": gemini_src,
             "cloudflare": cf_src,
-            "pollinations": poll_src,
         },
     )
 
 
 async def get_masked_providers_status(db: AsyncSession) -> ProvidersResponse:
     cfg = await get_effective_provider_config(db)
+    s3_cfg, s3_source = get_effective_s3_config()
     masked_gemini = [mask_secret(k) for k in cfg.gemini_api_keys]
     gemini_hint = (
         f"{len(masked_gemini)} keys rotating"
@@ -151,13 +218,15 @@ async def get_masked_providers_status(db: AsyncSession) -> ProvidersResponse:
             if (cfg.cloudflare_account_id and cfg.cloudflare_api_token)
             else [],
         ),
-        pollinations=ProviderStatus(
-            configured=True,  # Works anonymously too; key is optional
-            source=cfg.sources["pollinations"],
-            masked_hint=mask_secret(cfg.pollinations_api_key) if cfg.pollinations_api_key else "Anonymous",
-            model=cfg.pollinations_model,
-            key_count=1 if cfg.pollinations_api_key else 0,
-            masked_keys=[mask_secret(cfg.pollinations_api_key)] if cfg.pollinations_api_key else [],
+        s3=S3StorageStatus(
+            configured=s3_cfg.is_configured,
+            source=s3_source,
+            masked_access_key="" if is_placeholder_secret(s3_cfg.access_key_id) else mask_secret(s3_cfg.access_key_id),
+            endpoint=s3_cfg.endpoint,
+            bucket=s3_cfg.bucket,
+            region=s3_cfg.region,
+            use_path_style=s3_cfg.use_path_style,
+            key_prefix=s3_cfg.key_prefix,
         ),
     )
 
@@ -168,11 +237,30 @@ async def update_provider_settings(db: AsyncSession, payload: ProvidersUpdateReq
         if existing_gemini is not None:
             await db.delete(existing_gemini)
 
+    if payload.clear_s3_db_keys:
+        for s3_key in (
+            "aws_access_key_id",
+            "aws_secret_access_key",
+            "aws_default_region",
+            "aws_bucket",
+            "aws_endpoint",
+            "aws_use_path_style_endpoint",
+            "aws_key_prefix",
+        ):
+            existing_s3 = await db.get(AppSetting, s3_key)
+            if existing_s3 is not None:
+                await db.delete(existing_s3)
+
     updates = payload.model_dump(exclude_none=True)
     for key, val in updates.items():
-        if key not in SETTING_KEYS or not isinstance(val, str):
+        if key not in SETTING_KEYS:
             continue
-        cleaned = val.strip()
+        if isinstance(val, bool):
+            cleaned = "true" if val else "false"
+        elif isinstance(val, str):
+            cleaned = val.strip()
+        else:
+            continue
         if key == "gemini_api_key":
             parsed = parse_api_keys(cleaned)
             cleaned = ",".join(parsed)
@@ -191,10 +279,44 @@ async def update_provider_settings(db: AsyncSession, payload: ProvidersUpdateReq
 
 async def test_provider_connection(
     db: AsyncSession,
-    provider: Literal["gemini", "cloudflare", "pollinations"],
+    provider: Literal["gemini", "cloudflare", "s3"],
 ) -> ProviderTestResponse:
     cfg = await get_effective_provider_config(db)
     started = time.perf_counter()
+
+    if provider == "s3":
+        s3_cfg, _ = get_effective_s3_config()
+        if not s3_cfg.is_configured:
+            missing: list[str] = []
+            if not s3_cfg.endpoint:
+                missing.append("AWS_ENDPOINT")
+            if not s3_cfg.bucket:
+                missing.append("AWS_BUCKET")
+            if is_placeholder_secret(s3_cfg.access_key_id):
+                missing.append("AWS_ACCESS_KEY_ID")
+            if is_placeholder_secret(s3_cfg.secret_access_key):
+                missing.append("AWS_SECRET_ACCESS_KEY")
+            return ProviderTestResponse(
+                ok=False,
+                provider="s3",
+                latency_ms=0,
+                message=f"S3 storage incomplete. Fill {', '.join(missing)} in .env or settings.",
+            )
+        try:
+            msg = await asyncio.to_thread(get_s3_client(s3_cfg).probe_read_write_delete)
+            latency = int((time.perf_counter() - started) * 1000)
+            return ProviderTestResponse(ok=True, provider="s3", latency_ms=latency, message=msg)
+        except StorageError as exc:
+            latency = int((time.perf_counter() - started) * 1000)
+            return ProviderTestResponse(ok=False, provider="s3", latency_ms=latency, message=exc.message)
+        except Exception as exc:
+            latency = int((time.perf_counter() - started) * 1000)
+            return ProviderTestResponse(
+                ok=False,
+                provider="s3",
+                latency_ms=latency,
+                message=f"S3 test failed: {exc}",
+            )
 
     if provider == "gemini":
         if not cfg.gemini_api_keys:
@@ -242,70 +364,39 @@ async def test_provider_connection(
             message=f"All {total} Gemini key(s) failed: {last_err}",
         )
 
-    if provider == "cloudflare":
-        if not cfg.cloudflare_account_id or not cfg.cloudflare_api_token:
-            return ProviderTestResponse(
-                ok=False,
-                provider="cloudflare",
-                latency_ms=0,
-                message="Cloudflare Account ID and API Token are required.",
-            )
-        try:
-            async with httpx.AsyncClient(timeout=12.0) as client:
-                resp = await client.get(
-                    f"https://api.cloudflare.com/client/v4/accounts/{cfg.cloudflare_account_id}/ai/models/search",
-                    headers={"Authorization": f"Bearer {cfg.cloudflare_api_token}"},
-                    params={"search": "flux"},
-                )
-            latency = int((time.perf_counter() - started) * 1000)
-            if resp.status_code == 200:
-                return ProviderTestResponse(
-                    ok=True,
-                    provider="cloudflare",
-                    latency_ms=latency,
-                    message="Cloudflare Workers AI credentials verified.",
-                )
-            return ProviderTestResponse(
-                ok=False,
-                provider="cloudflare",
-                latency_ms=latency,
-                message=f"Cloudflare returned HTTP {resp.status_code}.",
-            )
-        except Exception as exc:
-            latency = int((time.perf_counter() - started) * 1000)
-            return ProviderTestResponse(
-                ok=False,
-                provider="cloudflare",
-                latency_ms=latency,
-                message=f"Cloudflare check failed: {exc}",
-            )
-
-    # Pollinations check
+    if not cfg.cloudflare_account_id or not cfg.cloudflare_api_token:
+        return ProviderTestResponse(
+            ok=False,
+            provider="cloudflare",
+            latency_ms=0,
+            message="Cloudflare Account ID and API Token are required.",
+        )
     try:
-        headers = {}
-        if cfg.pollinations_api_key:
-            headers["Authorization"] = f"Bearer {cfg.pollinations_api_key}"
         async with httpx.AsyncClient(timeout=12.0) as client:
-            resp = await client.get("https://gen.pollinations.ai/models", headers=headers)
+            resp = await client.get(
+                f"https://api.cloudflare.com/client/v4/accounts/{cfg.cloudflare_account_id}/ai/models/search",
+                headers={"Authorization": f"Bearer {cfg.cloudflare_api_token}"},
+                params={"search": "flux"},
+            )
         latency = int((time.perf_counter() - started) * 1000)
-        if resp.status_code < 400:
+        if resp.status_code == 200:
             return ProviderTestResponse(
                 ok=True,
-                provider="pollinations",
+                provider="cloudflare",
                 latency_ms=latency,
-                message="Pollinations.ai endpoint reachable.",
+                message="Cloudflare Workers AI credentials verified.",
             )
         return ProviderTestResponse(
             ok=False,
-            provider="pollinations",
+            provider="cloudflare",
             latency_ms=latency,
-            message=f"Pollinations returned HTTP {resp.status_code}.",
+            message=f"Cloudflare returned HTTP {resp.status_code}.",
         )
     except Exception as exc:
         latency = int((time.perf_counter() - started) * 1000)
         return ProviderTestResponse(
             ok=False,
-            provider="pollinations",
+            provider="cloudflare",
             latency_ms=latency,
-            message=f"Pollinations check failed: {exc}",
+            message=f"Cloudflare check failed: {exc}",
         )

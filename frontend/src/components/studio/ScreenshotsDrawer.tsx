@@ -178,6 +178,7 @@ export function ScreenshotsDrawer({ open, onClose }: ScreenshotsDrawerProps) {
               <img
                 src={getAssetUrl(shot.file_path, shot.version)}
                 alt={shot.original_filename}
+                crossOrigin="anonymous"
                 className="w-14 h-24 object-contain rounded-[6px] border bg-black/5 shrink-0"
                 style={{ borderColor: 'var(--border-subtle)' }}
               />

@@ -1,4 +1,4 @@
-"""Tests for SSE /analyze pipeline, deck translate, and Cloudflare->Pollinations->Mesh fallback."""
+"""Tests for SSE /analyze pipeline, deck translate, and Cloudflare->Aurora Glow fallback."""
 
 from __future__ import annotations
 
@@ -95,7 +95,7 @@ def test_sse_analyze_with_ai_backdrop_graceful_fallback_and_translate(client: Te
         ),
         patch(
             "app.routers.decks.generate_backdrop_asset",
-            new=AsyncMock(return_value=(None, "Cloudflare & Pollinations rate limited")),
+            new=AsyncMock(return_value=(None, "Cloudflare daily neuron quota exhausted")),
         ),
     ):
         resp = client.post(
@@ -124,8 +124,8 @@ def test_sse_analyze_with_ai_backdrop_graceful_fallback_and_translate(client: Te
     assert deck_data["theme"]["decor_style"] == "architectural_rings"
     assert deck_data["slides"][0]["config"]["highlight_word"] == "Tanpa Jejak"
     assert len(deck_data["slides"][0]["config"]["floating_chips"]) == 2
-    # Gracefully fell back to soft_mesh when AI backdrop providers were unavailable
-    assert deck_data["theme"]["background_mode"] == "soft_mesh"
+    # Gracefully fell back to aurora_waves when AI backdrop provider was unavailable
+    assert deck_data["theme"]["background_mode"] == "aurora_waves"
 
     deck_id = deck_data["id"]
     slide_ids = [s["id"] for s in deck_data["slides"]]

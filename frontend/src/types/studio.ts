@@ -1,3 +1,5 @@
+import { buildApiUrl } from '../api/backendConfig';
+
 export type LayoutVariant =
   | 'hero_center'
   | 'hero_bottom_text'
@@ -240,10 +242,21 @@ export interface ProviderStatus {
   masked_keys: string[];
 }
 
+export interface S3StorageStatus {
+  configured: boolean;
+  source: 'db' | 'env' | 'none';
+  masked_access_key: string;
+  endpoint: string;
+  bucket: string;
+  region: string;
+  use_path_style: boolean;
+  key_prefix: string;
+}
+
 export interface ProvidersResponse {
   gemini: ProviderStatus;
   cloudflare: ProviderStatus;
-  pollinations: ProviderStatus;
+  s3: S3StorageStatus;
 }
 
 export interface ProvidersUpdatePayload {
@@ -253,8 +266,20 @@ export interface ProvidersUpdatePayload {
   cloudflare_account_id?: string;
   cloudflare_api_token?: string;
   cloudflare_image_model?: string;
-  pollinations_api_key?: string;
-  pollinations_model?: string;
+  aws_access_key_id?: string;
+  aws_secret_access_key?: string;
+  aws_default_region?: string;
+  aws_bucket?: string;
+  aws_endpoint?: string;
+  aws_use_path_style_endpoint?: boolean;
+  aws_key_prefix?: string;
+  clear_s3_db_keys?: boolean;
+}
+
+export interface S3SyncResponse {
+  synced_files: number;
+  total_local_files: number;
+  message: string;
 }
 
 export interface ProviderTestResponse {
@@ -290,6 +315,7 @@ export interface AnalyzeProgressEvent {
 }
 
 export function getAssetUrl(filePath: string, version?: number): string {
-  const base = `/api/assets/${filePath}`;
+  const cleanPath = filePath.replace(/^\/+/, '');
+  const base = buildApiUrl(`/api/assets/${cleanPath}`);
   return version !== undefined ? `${base}?v=${version}` : base;
 }

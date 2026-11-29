@@ -203,7 +203,7 @@ async def analyze_project(
                         yield _sse_event(
                             "warning",
                             {
-                                "message": f"AI Backdrop unavailable ({warn}). Fell back gracefully to CSS Mesh."
+                                "message": f"AI Backdrop unavailable ({warn}). Fell back gracefully to Aurora Glow."
                             },
                         )
 
@@ -214,7 +214,7 @@ async def analyze_project(
                         raw_prompt=fg_plan.bg_prompt,
                         bg_hex=theme.bg_primary,
                         accent_hex=theme.accent_color,
-                        provider="auto",
+                        provider="cloudflare",
                         width=1024,
                         height=512,
                     )
@@ -233,7 +233,7 @@ async def analyze_project(
                         fg_bg_asset_id = fg_res.asset_id
 
                 if degraded_to_mesh and not slide_bg_asset_ids:
-                    theme.background_mode = "soft_mesh"
+                    theme.background_mode = "aurora_waves"
             else:
                 yield _sse_event(
                     "progress",

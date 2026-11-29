@@ -156,6 +156,7 @@ export function BackgroundLayer({
           <img
             src={getAssetUrl(bgAsset.file_path)}
             alt=""
+            crossOrigin="anonymous"
             className="absolute inset-0 z-10 w-full h-full object-cover"
             style={{
               filter: blurPx > 0 ? `blur(${blurPx}px)` : undefined,

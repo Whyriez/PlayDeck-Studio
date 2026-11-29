@@ -1,8 +1,10 @@
-import { Copy, Layers, Plus, Trash2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Copy, Layers, Plus, RefreshCw, Server, Trash2 } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { reDetectBackend } from '../api/backendConfig';
 import { api } from '../api/client';
 import { TopBar } from '../components/layout/TopBar';
+import { BackendConnectionModal } from '../components/settings/BackendConnectionModal';
 import { ProviderSettingsModal } from '../components/settings/ProviderSettingsModal';
 import { getAssetUrl, type ProjectListItem } from '../types/studio';
 
@@ -18,22 +20,32 @@ export function DashboardPage() {
   const navigate = useNavigate();
   const [projects, setProjects] = useState<ProjectListItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [backendModalOpen, setBackendModalOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ProjectListItem | null>(null);
 
-  const loadProjects = async () => {
+  const loadProjects = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const list = await api.listProjects();
       setProjects(list);
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : 'Unable to connect to PlayDeck backend.');
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     void loadProjects();
-  }, []);
+  }, [loadProjects]);
+
+  const handleRetryConnection = async () => {
+    await reDetectBackend(false);
+    await loadProjects();
+  };
 
   const handleDuplicate = async (projectId: string) => {
     const cloned = await api.duplicateProject(projectId);
@@ -52,6 +64,7 @@ export function DashboardPage() {
     <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--bg-app)' }}>
       <TopBar
         onOpenSettings={() => setSettingsOpen(true)}
+        onBackendConnected={() => void loadProjects()}
         rightSlot={
           <button
             type="button"
@@ -87,6 +100,41 @@ export function DashboardPage() {
                 style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
               />
             ))}
+          </div>
+        ) : loadError ? (
+          <div
+            className="rounded-[14px] border p-10 text-center flex flex-col items-center justify-center"
+            style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-strong)' }}
+          >
+            <div
+              className="w-11 h-11 rounded-[10px] border flex items-center justify-center mb-4"
+              style={{ backgroundColor: 'var(--bg-surface-subtle)', borderColor: 'var(--border-subtle)' }}
+            >
+              <Server size={20} style={{ color: 'var(--status-danger)' }} />
+            </div>
+            <h2 className="text-[15px] font-semibold">Local Backend Not Reachable</h2>
+            <p className="text-[13px] max-w-lg mt-1.5 mb-5" style={{ color: 'var(--text-secondary)' }}>
+              {loadError}
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => void handleRetryConnection()}
+                className="h-9 px-4 rounded-[6px] text-[13px] font-medium flex items-center gap-1.5 cursor-pointer"
+                style={{ backgroundColor: 'var(--accent-primary)', color: 'var(--accent-primary-text)' }}
+              >
+                <RefreshCw size={14} />
+                Retry Auto-Detect
+              </button>
+              <button
+                type="button"
+                onClick={() => setBackendModalOpen(true)}
+                className="h-9 px-4 rounded-[6px] border text-[13px] font-medium cursor-pointer"
+                style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
+              >
+                Configure Backend URL
+              </button>
+            </div>
           </div>
         ) : projects.length === 0 ? (
           <div
@@ -147,6 +195,7 @@ export function DashboardPage() {
                           <img
                             src={getAssetUrl(thumb.file_path, thumb.version)}
                             alt=""
+                            crossOrigin="anonymous"
                             className="w-full h-full object-cover"
                           />
                         </div>
@@ -269,6 +318,11 @@ export function DashboardPage() {
       )}
 
       <ProviderSettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <BackendConnectionModal
+        open={backendModalOpen}
+        onClose={() => setBackendModalOpen(false)}
+        onConnected={() => void loadProjects()}
+      />
     </div>
   );
 }

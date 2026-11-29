@@ -1,7 +1,12 @@
-import { CheckCircle2, Eye, EyeOff, Loader2, RotateCcw, X, XCircle } from 'lucide-react';
+import { CheckCircle2, Eye, EyeOff, HardDriveUpload, Loader2, RotateCcw, X, XCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api } from '../../api/client';
-import type { ProvidersResponse, ProvidersUpdatePayload, ProviderTestResponse } from '../../types/studio';
+import type {
+  ProvidersResponse,
+  ProvidersUpdatePayload,
+  ProviderTestResponse,
+  S3SyncResponse,
+} from '../../types/studio';
 
 interface ProviderSettingsModalProps {
   open: boolean;
@@ -15,21 +20,37 @@ export function ProviderSettingsModal({ open, onClose }: ProviderSettingsModalPr
   const [geminiModel, setGeminiModel] = useState('gemini-2.5-flash');
   const [cfAccountId, setCfAccountId] = useState('');
   const [cfApiToken, setCfApiToken] = useState('');
-  const [pollKey, setPollKey] = useState('');
+  const [s3Endpoint, setS3Endpoint] = useState('');
+  const [s3Bucket, setS3Bucket] = useState('');
+  const [s3Region, setS3Region] = useState('us-east-1');
+  const [s3Prefix, setS3Prefix] = useState('');
+  const [s3UsePathStyle, setS3UsePathStyle] = useState(true);
+  const [s3AccessKeyId, setS3AccessKeyId] = useState('');
+  const [s3SecretAccessKey, setS3SecretAccessKey] = useState('');
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState<string | null>(null);
+  const [syncingS3, setSyncingS3] = useState(false);
+  const [syncResult, setSyncResult] = useState<S3SyncResponse | null>(null);
   const [testResults, setTestResults] = useState<Record<string, ProviderTestResponse>>({});
   const [message, setMessage] = useState<string | null>(null);
+
+  const applyResponseState = (res: ProvidersResponse) => {
+    setStatus(res);
+    setGeminiModel(res.gemini.model || 'gemini-2.5-flash');
+    setS3Endpoint(res.s3.endpoint || '');
+    setS3Bucket(res.s3.bucket || '');
+    setS3Region(res.s3.region || 'us-east-1');
+    setS3Prefix(res.s3.key_prefix || '');
+    setS3UsePathStyle(res.s3.use_path_style);
+  };
 
   useEffect(() => {
     if (!open) return;
     setMessage(null);
+    setSyncResult(null);
     api
       .getProviders()
-      .then((res) => {
-        setStatus(res);
-        setGeminiModel(res.gemini.model || 'gemini-2.5-flash');
-      })
+      .then(applyResponseState)
       .catch(() => {});
   }, [open]);
 
@@ -40,19 +61,28 @@ export function ProviderSettingsModal({ open, onClose }: ProviderSettingsModalPr
     setSaving(true);
     setMessage(null);
     try {
-      const payload: ProvidersUpdatePayload = { gemini_model: geminiModel };
+      const payload: ProvidersUpdatePayload = {
+        gemini_model: geminiModel,
+        aws_endpoint: s3Endpoint.trim(),
+        aws_bucket: s3Bucket.trim(),
+        aws_default_region: s3Region.trim() || 'us-east-1',
+        aws_key_prefix: s3Prefix.trim(),
+        aws_use_path_style_endpoint: s3UsePathStyle,
+      };
       if (geminiKeysInput.trim()) payload.gemini_api_key = geminiKeysInput.trim();
       if (cfAccountId.trim()) payload.cloudflare_account_id = cfAccountId.trim();
       if (cfApiToken.trim()) payload.cloudflare_api_token = cfApiToken.trim();
-      if (pollKey.trim()) payload.pollinations_api_key = pollKey.trim();
+      if (s3AccessKeyId.trim()) payload.aws_access_key_id = s3AccessKeyId.trim();
+      if (s3SecretAccessKey.trim()) payload.aws_secret_access_key = s3SecretAccessKey.trim();
 
       const updated = await api.updateProviders(payload);
-      setStatus(updated);
+      applyResponseState(updated);
       setGeminiKeysInput('');
       setCfAccountId('');
       setCfApiToken('');
-      setPollKey('');
-      setMessage('Provider settings saved to local database.');
+      setS3AccessKeyId('');
+      setS3SecretAccessKey('');
+      setMessage('Provider & S3 settings saved to local database.');
     } catch (err) {
       setMessage(err instanceof Error ? err.message : 'Failed to save settings');
     } finally {
@@ -65,7 +95,7 @@ export function ProviderSettingsModal({ open, onClose }: ProviderSettingsModalPr
     setMessage(null);
     try {
       const updated = await api.updateProviders({ clear_gemini_db_keys: true });
-      setStatus(updated);
+      applyResponseState(updated);
       setGeminiKeysInput('');
       setMessage('Cleared database override — now using Gemini keys from .env.');
     } catch (err) {
@@ -75,13 +105,43 @@ export function ProviderSettingsModal({ open, onClose }: ProviderSettingsModalPr
     }
   };
 
-  const handleTest = async (provider: 'gemini' | 'cloudflare' | 'pollinations') => {
+  const handleResetS3ToEnv = async () => {
+    setSaving(true);
+    setMessage(null);
+    try {
+      const updated = await api.updateProviders({ clear_s3_db_keys: true });
+      applyResponseState(updated);
+      setS3AccessKeyId('');
+      setS3SecretAccessKey('');
+      setMessage('Cleared database S3 override — now using S3 config from .env.');
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : 'Failed to reset S3 settings');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleTest = async (provider: 'gemini' | 'cloudflare' | 's3') => {
     setTesting(provider);
     try {
       const res = await api.testProvider(provider);
       setTestResults((prev) => ({ ...prev, [provider]: res }));
     } finally {
       setTesting(null);
+    }
+  };
+
+  const handleSyncS3 = async () => {
+    setSyncingS3(true);
+    setSyncResult(null);
+    setMessage(null);
+    try {
+      const res = await api.syncS3Storage();
+      setSyncResult(res);
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : 'S3 sync failed');
+    } finally {
+      setSyncingS3(false);
     }
   };
 
@@ -310,45 +370,166 @@ export function ProviderSettingsModal({ open, onClose }: ProviderSettingsModalPr
             </div>
           </section>
 
-          {/* Pollinations */}
+          {/* S3 Object Storage (Qinpanel / S3-Compatible) */}
           <section className="space-y-2.5 p-3.5 rounded-[10px] border" style={{ borderColor: 'var(--border-subtle)' }}>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[13px] font-semibold">3. Pollinations.ai (Secondary Free Fallback)</span>
-              {status && renderBadge(status.pollinations.configured, status.pollinations.source, status.pollinations.masked_hint)}
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <span className="text-[13px] font-semibold">3. S3 Object Storage (Qinpanel / Path-Style S3)</span>
+              <div className="flex items-center gap-1.5">
+                {status?.s3.source === 'db' && (
+                  <button
+                    type="button"
+                    onClick={handleResetS3ToEnv}
+                    disabled={saving}
+                    className="h-6 px-2 rounded-[4px] border text-[11px] flex items-center gap-1 cursor-pointer"
+                    style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+                    title="Clear DB S3 override and use .env"
+                  >
+                    <RotateCcw size={10} />
+                    Use .env
+                  </button>
+                )}
+                {status &&
+                  renderBadge(
+                    status.s3.configured,
+                    status.s3.source,
+                    status.s3.configured
+                      ? `${status.s3.bucket}${status.s3.key_prefix ? `/${status.s3.key_prefix}` : ''}`
+                      : ''
+                  )}
+              </div>
             </div>
-            <input
-              type="password"
-              value={pollKey}
-              onChange={(e) => setPollKey(e.target.value)}
-              placeholder="Optional Pollinations API key (works anonymously too)"
-              className="w-full h-9 px-3 rounded-[6px] border text-[13px] outline-none"
-              style={{
-                borderColor: 'var(--border-strong)',
-                backgroundColor: 'var(--bg-app)',
-                color: 'var(--text-primary)',
-              }}
-            />
-            <div className="flex items-center justify-between">
-              <button
-                type="button"
-                onClick={() => handleTest('pollinations')}
-                disabled={testing === 'pollinations'}
-                className="h-7 px-2.5 rounded-[6px] border text-[12px] font-medium cursor-pointer flex items-center gap-1.5"
-                style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
-              >
-                {testing === 'pollinations' && <Loader2 size={12} className="animate-spin" />}
-                Test Pollinations
-              </button>
-              {testResults.pollinations && (
-                <span
-                  className="text-[12px] flex items-center gap-1"
-                  style={{ color: testResults.pollinations.ok ? 'var(--status-success)' : 'var(--status-danger)' }}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <input
+                type="text"
+                value={s3Endpoint}
+                onChange={(e) => setS3Endpoint(e.target.value)}
+                placeholder="https://storage-qin.limapp.my.id"
+                className="h-9 px-3 rounded-[6px] border text-[12px] font-mono-tech outline-none"
+                style={{
+                  borderColor: 'var(--border-strong)',
+                  backgroundColor: 'var(--bg-app)',
+                  color: 'var(--text-primary)',
+                }}
+              />
+              <input
+                type="text"
+                value={s3Prefix}
+                onChange={(e) => setS3Prefix(e.target.value)}
+                placeholder="Scope / Key Prefix (e.g. playdeck.limapp.my.id)"
+                className="h-9 px-3 rounded-[6px] border text-[12px] font-mono-tech outline-none"
+                style={{
+                  borderColor: 'var(--border-strong)',
+                  backgroundColor: 'var(--bg-app)',
+                  color: 'var(--text-primary)',
+                }}
+              />
+              <input
+                type="text"
+                value={s3Bucket}
+                onChange={(e) => setS3Bucket(e.target.value)}
+                placeholder="Bucket (e.g. media)"
+                className="h-9 px-3 rounded-[6px] border text-[12px] font-mono-tech outline-none"
+                style={{
+                  borderColor: 'var(--border-strong)',
+                  backgroundColor: 'var(--bg-app)',
+                  color: 'var(--text-primary)',
+                }}
+              />
+              <input
+                type="text"
+                value={s3Region}
+                onChange={(e) => setS3Region(e.target.value)}
+                placeholder="Region (e.g. us-east-1)"
+                className="h-9 px-3 rounded-[6px] border text-[12px] font-mono-tech outline-none"
+                style={{
+                  borderColor: 'var(--border-strong)',
+                  backgroundColor: 'var(--bg-app)',
+                  color: 'var(--text-primary)',
+                }}
+              />
+              <input
+                type="text"
+                value={s3AccessKeyId}
+                onChange={(e) => setS3AccessKeyId(e.target.value)}
+                placeholder={
+                  status?.s3.masked_access_key
+                    ? `Access Key (${status.s3.masked_access_key} — leave blank to keep)`
+                    : 'AWS_ACCESS_KEY_ID'
+                }
+                className="h-9 px-3 rounded-[6px] border text-[12px] font-mono-tech outline-none"
+                style={{
+                  borderColor: 'var(--border-strong)',
+                  backgroundColor: 'var(--bg-app)',
+                  color: 'var(--text-primary)',
+                }}
+              />
+              <input
+                type="password"
+                value={s3SecretAccessKey}
+                onChange={(e) => setS3SecretAccessKey(e.target.value)}
+                placeholder={status?.s3.configured ? 'Secret Key (leave blank to keep)' : 'AWS_SECRET_ACCESS_KEY'}
+                className="h-9 px-3 rounded-[6px] border text-[12px] font-mono-tech outline-none"
+                style={{
+                  borderColor: 'var(--border-strong)',
+                  backgroundColor: 'var(--bg-app)',
+                  color: 'var(--text-primary)',
+                }}
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+              <label className="flex items-center gap-2 text-[12px] cursor-pointer" style={{ color: 'var(--text-secondary)' }}>
+                <input
+                  type="checkbox"
+                  checked={s3UsePathStyle}
+                  onChange={(e) => setS3UsePathStyle(e.target.checked)}
+                />
+                <span>Use Path-Style Endpoint (AWS_USE_PATH_STYLE_ENDPOINT)</span>
+              </label>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleSyncS3}
+                  disabled={syncingS3 || !status?.s3.configured}
+                  className="h-7 px-2.5 rounded-[6px] border text-[12px] font-medium cursor-pointer flex items-center gap-1.5 disabled:opacity-45"
+                  style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
+                  title="Upload existing local ./data/storage files into S3"
                 >
-                  {testResults.pollinations.ok ? <CheckCircle2 size={13} /> : <XCircle size={13} />}
-                  {testResults.pollinations.message}
-                </span>
-              )}
+                  {syncingS3 ? <Loader2 size={12} className="animate-spin" /> : <HardDriveUpload size={12} />}
+                  Sync Local to S3
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleTest('s3')}
+                  disabled={testing === 's3'}
+                  className="h-7 px-2.5 rounded-[6px] border text-[12px] font-medium cursor-pointer flex items-center gap-1.5"
+                  style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
+                >
+                  {testing === 's3' && <Loader2 size={12} className="animate-spin" />}
+                  Test S3
+                </button>
+              </div>
             </div>
+
+            {testResults.s3 && (
+              <div
+                className="text-[12px] flex items-center gap-1.5"
+                style={{ color: testResults.s3.ok ? 'var(--status-success)' : 'var(--status-danger)' }}
+              >
+                {testResults.s3.ok ? <CheckCircle2 size={13} /> : <XCircle size={13} />}
+                <span>
+                  {testResults.s3.message} ({testResults.s3.latency_ms}ms)
+                </span>
+              </div>
+            )}
+            {syncResult && (
+              <div className="text-[12px] flex items-center gap-1.5" style={{ color: 'var(--status-success)' }}>
+                <CheckCircle2 size={13} />
+                <span>{syncResult.message}</span>
+              </div>
+            )}
           </section>
 
           {message && (

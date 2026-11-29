@@ -2,13 +2,15 @@ import { Moon, Settings, Sun } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useStudioStore } from '../../store/useStudioStore';
+import { BackendStatusButton } from '../settings/BackendStatusButton';
 
 interface TopBarProps {
   rightSlot?: ReactNode;
   onOpenSettings?: () => void;
+  onBackendConnected?: () => void;
 }
 
-export function TopBar({ rightSlot, onOpenSettings }: TopBarProps) {
+export function TopBar({ rightSlot, onOpenSettings, onBackendConnected }: TopBarProps) {
   const studioTheme = useStudioStore((s) => s.studioTheme);
   const toggleStudioTheme = useStudioStore((s) => s.toggleStudioTheme);
 
@@ -36,6 +38,8 @@ export function TopBar({ rightSlot, onOpenSettings }: TopBarProps) {
       </Link>
 
       <div className="flex items-center gap-2">
+        <BackendStatusButton onConnected={onBackendConnected} />
+
         <button
           type="button"
           onClick={toggleStudioTheme}

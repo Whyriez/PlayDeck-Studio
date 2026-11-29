@@ -1,3 +1,9 @@
+import {
+  buildApiUrl,
+  ensureBackendReady,
+  markBackendConnected,
+  markBackendDisconnected,
+} from './backendConfig';
 import type {
   AnalyzeDeckPayload,
   AnalyzeProgressEvent,
@@ -8,6 +14,7 @@ import type {
   ProvidersResponse,
   ProvidersUpdatePayload,
   ProviderTestResponse,
+  S3SyncResponse,
   Screenshot,
   Slide,
   SlideCopyOption,
@@ -22,7 +29,17 @@ interface ApiErrorShape {
 }
 
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const resp = await fetch(url, init);
+  await ensureBackendReady();
+  const targetUrl = buildApiUrl(url);
+  let resp: Response;
+  try {
+    resp = await fetch(targetUrl, init);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Unable to reach backend';
+    markBackendDisconnected(msg);
+    throw new Error(`Backend unreachable (${targetUrl}): ${msg}`);
+  }
+  markBackendConnected();
   if (!resp.ok) {
     let message = `Request failed (${resp.status})`;
     try {
@@ -195,7 +212,7 @@ export const api = {
 
   generateSlideBackground: (
     slideId: string,
-    payload: { prompt: string; provider: 'auto' | 'cloudflare' | 'pollinations'; width?: number; height?: number }
+    payload: { prompt: string; provider: 'auto' | 'cloudflare'; width?: number; height?: number }
   ) =>
     requestJson<{ asset: GeneratedAsset; slide: Slide }>(`/api/slides/${slideId}/generate-bg`, {
       method: 'POST',
@@ -205,7 +222,7 @@ export const api = {
 
   generateFeatureBackground: (
     deckId: string,
-    payload: { prompt: string; provider: 'auto' | 'cloudflare' | 'pollinations'; width?: number; height?: number }
+    payload: { prompt: string; provider: 'auto' | 'cloudflare'; width?: number; height?: number }
   ) =>
     requestJson<{ asset: GeneratedAsset; deck: Deck }>(`/api/decks/${deckId}/generate-feature-bg`, {
       method: 'POST',
@@ -231,11 +248,16 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
-  testProvider: (provider: 'gemini' | 'cloudflare' | 'pollinations') =>
+  testProvider: (provider: 'gemini' | 'cloudflare' | 's3') =>
     requestJson<ProviderTestResponse>('/api/settings/providers/test', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ provider }),
+    }),
+
+  syncS3Storage: () =>
+    requestJson<S3SyncResponse>('/api/settings/s3/sync', {
+      method: 'POST',
     }),
 };
 
@@ -247,11 +269,21 @@ export async function analyzeProjectStream(
     onWarning: (message: string) => void;
   }
 ): Promise<Deck> {
-  const resp = await fetch(`/api/projects/${projectId}/analyze`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
+  await ensureBackendReady();
+  const targetUrl = buildApiUrl(`/api/projects/${projectId}/analyze`);
+  let resp: Response;
+  try {
+    resp = await fetch(targetUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Unable to reach backend';
+    markBackendDisconnected(msg);
+    throw new Error(`Backend unreachable (${targetUrl}): ${msg}`);
+  }
+  markBackendConnected();
 
   if (!resp.ok || !resp.body) {
     let msg = `Analysis failed (${resp.status})`;

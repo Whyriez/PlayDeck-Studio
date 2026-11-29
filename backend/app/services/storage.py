@@ -1,7 +1,8 @@
-"""Safe local file storage, Pillow image verification, palette extraction, and Vision downscaling."""
+"""Object storage (Qinpanel/S3-compatible + local read-through cache), image verification, palette extraction, and Vision downscaling."""
 
 from __future__ import annotations
 
+import asyncio
 import io
 import math
 import re
@@ -14,6 +15,8 @@ from fastapi import UploadFile
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from app.config import get_settings
+from app.services.s3_client import StorageError, get_s3_client
+from app.services.settings_service import get_effective_s3_config
 
 ALLOWED_FORMATS: dict[str, str] = {
     "PNG": "png",
@@ -28,16 +31,6 @@ CONTENT_TYPES: dict[str, str] = {
     ".jpeg": "image/jpeg",
     ".webp": "image/webp",
 }
-
-
-class StorageError(Exception):
-    """Domain exception for file validation or storage issues."""
-
-    def __init__(self, code: str, message: str, status_code: int = 400) -> None:
-        super().__init__(message)
-        self.code = code
-        self.message = message
-        self.status_code = status_code
 
 
 def slugify(text: str) -> str:
@@ -55,6 +48,21 @@ def resolve_safe_asset_path(relative_path: str) -> Path:
     target = (storage_root / cleaned).resolve()
     if not target.is_relative_to(storage_root):
         raise StorageError("FORBIDDEN_PATH", "Path traversal denied.", status_code=403)
+    return target
+
+
+def ensure_local_asset_file(relative_path: str) -> Path:
+    """Return local cached asset path, hydrating from S3 on cache miss when S3 is configured."""
+    target = resolve_safe_asset_path(relative_path)
+    if target.is_file():
+        return target
+
+    s3_cfg, _ = get_effective_s3_config()
+    if s3_cfg.is_configured:
+        raw_bytes = get_s3_client(s3_cfg).get_object(relative_path)
+        if raw_bytes is not None:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(raw_bytes)
     return target
 
 
@@ -114,6 +122,16 @@ async def save_uploaded_image(
 
     dest.write_bytes(raw_bytes)
     rel_path = dest.relative_to(settings.storage_root.resolve()).as_posix()
+
+    s3_cfg, _ = get_effective_s3_config()
+    if s3_cfg.is_configured:
+        content_type = CONTENT_TYPES.get(f".{ext}", "application/octet-stream")
+        try:
+            await asyncio.to_thread(get_s3_client(s3_cfg).put_object, rel_path, raw_bytes, content_type)
+        except Exception:
+            dest.unlink(missing_ok=True)
+            raise
+
     return rel_path, (file.filename or filename), width, height
 
 
@@ -123,7 +141,7 @@ def save_generated_image_bytes(
     asset_id: str,
     subfolder: str = "backgrounds",
 ) -> tuple[str, int, int]:
-    """Validate and persist generated backdrop bytes under project storage."""
+    """Validate and persist generated backdrop bytes under project storage (local + S3)."""
     ext, width, height = validate_image_bytes(raw_bytes)
     settings = get_settings()
     target_dir = settings.storage_root / "projects" / project_id / subfolder
@@ -131,6 +149,16 @@ def save_generated_image_bytes(
     dest = (target_dir / f"{asset_id}.{ext}").resolve()
     dest.write_bytes(raw_bytes)
     rel_path = dest.relative_to(settings.storage_root.resolve()).as_posix()
+
+    s3_cfg, _ = get_effective_s3_config()
+    if s3_cfg.is_configured:
+        content_type = CONTENT_TYPES.get(f".{ext}", "application/octet-stream")
+        try:
+            get_s3_client(s3_cfg).put_object(rel_path, raw_bytes, content_type)
+        except Exception:
+            dest.unlink(missing_ok=True)
+            raise
+
     return rel_path, width, height
 
 
@@ -142,6 +170,10 @@ def delete_storage_file(relative_path: str) -> None:
     if target.is_file():
         target.unlink(missing_ok=True)
 
+    s3_cfg, _ = get_effective_s3_config()
+    if s3_cfg.is_configured:
+        get_s3_client(s3_cfg).delete_object(relative_path)
+
 
 def delete_project_storage(project_id: str) -> None:
     settings = get_settings()
@@ -149,10 +181,14 @@ def delete_project_storage(project_id: str) -> None:
     if project_dir.is_relative_to(settings.storage_root.resolve()) and project_dir.exists():
         shutil.rmtree(project_dir, ignore_errors=True)
 
+    s3_cfg, _ = get_effective_s3_config()
+    if s3_cfg.is_configured:
+        get_s3_client(s3_cfg).delete_prefix(f"projects/{project_id}")
+
 
 def copy_storage_file(source_rel_path: str, dest_project_id: str, subfolder: str, new_stem: str) -> str:
-    """Copy an existing stored image to a cloned project directory."""
-    src = resolve_safe_asset_path(source_rel_path)
+    """Copy an existing stored image (hydrating from S3 if needed) to a cloned project directory."""
+    src = ensure_local_asset_file(source_rel_path)
     if not src.is_file():
         return source_rel_path
     settings = get_settings()
@@ -160,7 +196,41 @@ def copy_storage_file(source_rel_path: str, dest_project_id: str, subfolder: str
     dest_dir.mkdir(parents=True, exist_ok=True)
     dest = (dest_dir / f"{new_stem}{src.suffix}").resolve()
     shutil.copy2(src, dest)
-    return dest.relative_to(settings.storage_root.resolve()).as_posix()
+    new_rel = dest.relative_to(settings.storage_root.resolve()).as_posix()
+
+    s3_cfg, _ = get_effective_s3_config()
+    if s3_cfg.is_configured:
+        content_type = CONTENT_TYPES.get(dest.suffix.lower(), "application/octet-stream")
+        get_s3_client(s3_cfg).put_object(new_rel, dest.read_bytes(), content_type)
+
+    return new_rel
+
+
+def sync_local_storage_to_s3() -> tuple[int, int]:
+    """Upload all existing local `./data/storage/projects` files to configured S3 storage."""
+    s3_cfg, _ = get_effective_s3_config()
+    if not s3_cfg.is_configured:
+        raise StorageError(
+            "S3_NOT_CONFIGURED",
+            "S3 storage is not configured. Add AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY first.",
+            status_code=400,
+        )
+
+    settings = get_settings()
+    storage_root = settings.storage_root.resolve()
+    projects_root = storage_root / "projects"
+    if not projects_root.is_dir():
+        return 0, 0
+
+    files = [p for p in projects_root.rglob("*") if p.is_file()]
+    client = get_s3_client(s3_cfg)
+    synced = 0
+    for file_path in files:
+        rel_path = file_path.relative_to(storage_root).as_posix()
+        content_type = CONTENT_TYPES.get(file_path.suffix.lower(), "application/octet-stream")
+        client.put_object(rel_path, file_path.read_bytes(), content_type)
+        synced += 1
+    return synced, len(files)
 
 
 def _color_distance(c1: tuple[int, int, int], c2: tuple[int, int, int]) -> float:
@@ -180,7 +250,7 @@ def extract_dominant_palette(relative_paths: Iterable[str], max_colors: int = 5)
     thumbnails: list[Image.Image] = []
     for rel in relative_paths:
         try:
-            path = resolve_safe_asset_path(rel)
+            path = ensure_local_asset_file(rel)
             if not path.is_file():
                 continue
             with Image.open(path) as img:
@@ -241,7 +311,7 @@ def extract_dominant_palette(relative_paths: Iterable[str], max_colors: int = 5)
 def has_transparent_corners(relative_path: str) -> bool:
     """Detect pre-framed mockup PNGs by checking whether outer corners are transparent."""
     try:
-        path = resolve_safe_asset_path(relative_path)
+        path = ensure_local_asset_file(relative_path)
         with Image.open(path) as img:
             transposed = ImageOps.exif_transpose(img)
             if "A" not in transposed.getbands():
@@ -264,7 +334,7 @@ def has_transparent_corners(relative_path: str) -> bool:
 
 def downscale_for_vision(relative_path: str, max_height: int = 1024, quality: int = 82) -> bytes:
     """Create an in-memory downscaled RGB JPEG copy strictly for Gemini Vision payload."""
-    path = resolve_safe_asset_path(relative_path)
+    path = ensure_local_asset_file(relative_path)
     with Image.open(path) as img:
         transposed = ImageOps.exif_transpose(img)
         if "A" in transposed.getbands():

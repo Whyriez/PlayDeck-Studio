@@ -48,6 +48,7 @@ export function DeviceFrame({
           <img
             src={imgUrl}
             alt=""
+            crossOrigin="anonymous"
             className="block w-full h-auto select-none"
             style={{
               filter: showShadow ? 'drop-shadow(0 30px 48px rgba(0, 0, 0, 0.36))' : undefined,
@@ -82,6 +83,7 @@ export function DeviceFrame({
           <img
             src={imgUrl}
             alt=""
+            crossOrigin="anonymous"
             className="block w-full h-auto select-none"
             style={{ imageRendering: 'auto' }}
             draggable={false}
@@ -230,6 +232,7 @@ export function DeviceFrame({
           <img
             src={imgUrl}
             alt=""
+            crossOrigin="anonymous"
             className="block w-full h-auto select-none"
             draggable={false}
           />

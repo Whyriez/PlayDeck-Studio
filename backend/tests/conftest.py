@@ -23,7 +23,11 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
     monkeypatch.setenv("GEMINI_API_KEY", "")
     monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "")
     monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "")
-    monkeypatch.setenv("POLLINATIONS_API_KEY", "")
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "")
+    monkeypatch.setenv("AWS_BUCKET", "")
+    monkeypatch.setenv("AWS_ENDPOINT", "")
+    monkeypatch.setenv("AWS_KEY_PREFIX", "")
 
     from app import config, database
 

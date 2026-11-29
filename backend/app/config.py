@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     data_dir: str = Field(default="./data")
     database_url: str = Field(default="")
     frontend_dist_dir: str = Field(default="")
+    cors_allow_origins: str = Field(default="*")
     max_upload_mb: int = Field(default=15)
 
     # 1. Google Gemini API (single key or comma-separated rotating keys)
@@ -36,9 +37,14 @@ class Settings(BaseSettings):
     cloudflare_api_token: str = Field(default="")
     cloudflare_image_model: str = Field(default="@cf/black-forest-labs/flux-1-schnell")
 
-    # 3. Pollinations.ai
-    pollinations_api_key: str = Field(default="")
-    pollinations_model: str = Field(default="flux")
+    # 3. S3-Compatible Object Storage (Qinpanel / MinIO / AWS S3)
+    aws_access_key_id: str = Field(default="")
+    aws_secret_access_key: str = Field(default="")
+    aws_default_region: str = Field(default="us-east-1")
+    aws_bucket: str = Field(default="")
+    aws_endpoint: str = Field(default="")
+    aws_use_path_style_endpoint: bool = Field(default=True)
+    aws_key_prefix: str = Field(default="")
 
     @property
     def resolved_data_dir(self) -> Path:
@@ -81,12 +87,23 @@ class Settings(BaseSettings):
 
 _cached_settings: Settings | None = None
 _cached_env_mtime: float | None = None
+_cache_clear_hooks: list = []
+
+
+def register_cache_clear_hook(fn) -> None:
+    if fn not in _cache_clear_hooks:
+        _cache_clear_hooks.append(fn)
 
 
 def _clear_settings_cache() -> None:
     global _cached_settings, _cached_env_mtime
     _cached_settings = None
     _cached_env_mtime = None
+    for hook in _cache_clear_hooks:
+        try:
+            hook()
+        except Exception:
+            pass
 
 
 def get_settings() -> Settings:

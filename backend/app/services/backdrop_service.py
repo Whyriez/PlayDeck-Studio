@@ -1,13 +1,11 @@
-"""AI Backdrop generator with Cloudflare Workers AI primary, Pollinations fallback, and safe prompt wrapper."""
+"""AI Backdrop generator via Cloudflare Workers AI with Aurora Glow fallback."""
 
 from __future__ import annotations
 
 import base64
 import logging
-import random
 from dataclasses import dataclass
 from typing import Literal
-from urllib.parse import quote
 from uuid import uuid4
 
 import httpx
@@ -21,7 +19,7 @@ logger = logging.getLogger(__name__)
 @dataclass
 class BackdropGenerationResult:
     asset_id: str
-    provider: Literal["cloudflare_flux", "pollinations"]
+    provider: Literal["cloudflare_flux"]
     prompt: str
     file_path: str
     width: int
@@ -81,36 +79,6 @@ async def _generate_cloudflare_flux(
     return base64.b64decode(b64_img)
 
 
-async def _generate_pollinations(
-    *,
-    api_key: str,
-    model: str,
-    prompt: str,
-    width: int,
-    height: int,
-) -> bytes:
-    seed = random.randint(1, 9999999)
-    encoded_prompt = quote(prompt, safe="")
-    url = (
-        f"https://gen.pollinations.ai/image/{encoded_prompt}"
-        f"?model={quote(model, safe='')}&width={width}&height={height}&nologo=true&seed={seed}"
-    )
-    headers: dict[str, str] = {}
-    if api_key:
-        headers["Authorization"] = f"Bearer {api_key}"
-
-    async with httpx.AsyncClient(timeout=35.0, follow_redirects=True) as client:
-        resp = await client.get(url, headers=headers)
-
-    if resp.status_code != 200:
-        raise RuntimeError(f"Pollinations HTTP {resp.status_code}: {resp.text[:200]}")
-
-    content_type = resp.headers.get("content-type", "").lower()
-    if not content_type.startswith("image/"):
-        raise RuntimeError(f"Pollinations returned non-image content-type: {content_type}")
-    return resp.content
-
-
 async def generate_backdrop_asset(
     *,
     cfg: EffectiveProviderConfig,
@@ -118,81 +86,44 @@ async def generate_backdrop_asset(
     raw_prompt: str,
     bg_hex: str,
     accent_hex: str,
-    provider: Literal["auto", "cloudflare", "pollinations"] = "auto",
+    provider: Literal["auto", "cloudflare"] = "cloudflare",
     width: int = 768,
     height: int = 1344,
 ) -> tuple[BackdropGenerationResult | None, str | None]:
-    """Attempt AI backdrop generation with automatic fallback.
+    """Generate an AI backdrop using Cloudflare Workers AI.
 
-    Returns (result, warning_message). Never raises on provider outage when provider == 'auto'
-    so callers can gracefully degrade to procedural CSS meshes.
+    Returns (result, warning_message). When Cloudflare is unconfigured or daily neurons
+    are exhausted, returns (None, reason) so callers fall back cleanly to procedural CSS/SVG.
     """
-    wrapped = build_safe_backdrop_prompt(raw_prompt, bg_hex, accent_hex)
-    errors: list[str] = []
-
-    try_cf = provider in ("auto", "cloudflare") and bool(
-        cfg.cloudflare_account_id and cfg.cloudflare_api_token
-    )
-    if provider == "cloudflare" and not try_cf:
+    _ = provider
+    if not cfg.cloudflare_account_id or not cfg.cloudflare_api_token:
         return None, "Cloudflare Workers AI credentials are not configured."
 
-    if try_cf:
-        try:
-            raw_bytes = await _generate_cloudflare_flux(
-                account_id=cfg.cloudflare_account_id,
-                api_token=cfg.cloudflare_api_token,
-                model=cfg.cloudflare_image_model,
-                prompt=wrapped,
-                width=width,
-                height=height,
-            )
-            asset_id = str(uuid4())
-            rel_path, saved_w, saved_h = save_generated_image_bytes(
-                raw_bytes, project_id, asset_id, subfolder="backgrounds"
-            )
-            return (
-                BackdropGenerationResult(
-                    asset_id=asset_id,
-                    provider="cloudflare_flux",
-                    prompt=raw_prompt,
-                    file_path=rel_path,
-                    width=saved_w,
-                    height=saved_h,
-                ),
-                None,
-            )
-        except Exception as exc:
-            logger.warning("Cloudflare backdrop generation failed: %s", exc)
-            errors.append(f"Cloudflare: {exc}")
-            if provider == "cloudflare":
-                return None, errors[-1]
-
-    if provider in ("auto", "pollinations"):
-        try:
-            raw_bytes = await _generate_pollinations(
-                api_key=cfg.pollinations_api_key,
-                model=cfg.pollinations_model,
-                prompt=wrapped,
-                width=_snap_to_64(width),
-                height=_snap_to_64(height),
-            )
-            asset_id = str(uuid4())
-            rel_path, saved_w, saved_h = save_generated_image_bytes(
-                raw_bytes, project_id, asset_id, subfolder="backgrounds"
-            )
-            return (
-                BackdropGenerationResult(
-                    asset_id=asset_id,
-                    provider="pollinations",
-                    prompt=raw_prompt,
-                    file_path=rel_path,
-                    width=saved_w,
-                    height=saved_h,
-                ),
-                None,
-            )
-        except Exception as exc:
-            logger.warning("Pollinations backdrop generation failed: %s", exc)
-            errors.append(f"Pollinations: {exc}")
-
-    return None, "; ".join(errors) or "No AI backdrop provider available; fell back to CSS Mesh."
+    wrapped = build_safe_backdrop_prompt(raw_prompt, bg_hex, accent_hex)
+    try:
+        raw_bytes = await _generate_cloudflare_flux(
+            account_id=cfg.cloudflare_account_id,
+            api_token=cfg.cloudflare_api_token,
+            model=cfg.cloudflare_image_model,
+            prompt=wrapped,
+            width=width,
+            height=height,
+        )
+        asset_id = str(uuid4())
+        rel_path, saved_w, saved_h = save_generated_image_bytes(
+            raw_bytes, project_id, asset_id, subfolder="backgrounds"
+        )
+        return (
+            BackdropGenerationResult(
+                asset_id=asset_id,
+                provider="cloudflare_flux",
+                prompt=raw_prompt,
+                file_path=rel_path,
+                width=saved_w,
+                height=saved_h,
+            ),
+            None,
+        )
+    except Exception as exc:
+        logger.warning("Cloudflare backdrop generation failed: %s", exc)
+        return None, f"Cloudflare: {exc}"
