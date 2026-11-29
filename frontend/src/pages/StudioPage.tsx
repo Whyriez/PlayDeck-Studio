@@ -26,7 +26,12 @@ import { ScreenshotsDrawer } from '../components/studio/ScreenshotsDrawer';
 import { SlideFilmstrip } from '../components/studio/SlideFilmstrip';
 import { StageViewport } from '../components/studio/StageViewport';
 import { useStudioStore } from '../store/useStudioStore';
-import { formatDeckLabel, type StudioViewMode } from '../types/studio';
+import {
+  formatDeckLabel,
+  getScreenshotLocaleStatus,
+  resolveScreenshotsForLocale,
+  type StudioViewMode,
+} from '../types/studio';
 
 export function StudioPage() {
   const { projectId } = useParams<{ projectId: string }>();
@@ -169,6 +174,12 @@ export function StudioPage() {
   if (!activeDeck) return null;
   const activeDeckIndex = project.decks.findIndex((d) => d.id === activeDeck.id);
   const activeDeckLabel = formatDeckLabel(activeDeck, Math.max(0, activeDeckIndex));
+  const baseLanguage = project.decks[0]?.language ?? activeDeck.language;
+  const deckScreenshots = resolveScreenshotsForLocale(project.screenshots, activeDeck.language);
+  const localizedReadyCount = project.screenshots.filter(
+    (s) => getScreenshotLocaleStatus(s, activeDeck.language, baseLanguage) !== 'fallback'
+  ).length;
+  const fallbackCount = project.screenshots.length - localizedReadyCount;
 
   return (
     <div className="h-screen w-screen overflow-hidden flex flex-col" style={{ backgroundColor: 'var(--bg-app)' }}>
@@ -367,11 +378,31 @@ export function StudioPage() {
             type="button"
             onClick={() => setScreenshotsOpen(true)}
             className="h-8 px-2.5 rounded-[6px] border text-[12px] font-medium flex items-center gap-1.5 cursor-pointer"
-            style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
-            title="Redesign Refresh Mode — Swap Screenshots"
+            style={{
+              borderColor: fallbackCount > 0 ? 'var(--border-strong)' : 'var(--border-subtle)',
+              color: 'var(--text-primary)',
+            }}
+            title="Manage Per-Language Screenshots & Palette"
           >
             <Images size={13} />
             <span>Screenshots</span>
+            {project.screenshots.length > 0 && (
+              <span
+                className="font-mono-tech text-[10px] px-1.5 py-0.2 rounded-[4px] inline-flex items-center gap-1"
+                style={{
+                  backgroundColor: fallbackCount > 0 ? 'var(--accent-signal-soft)' : 'var(--bg-surface-subtle)',
+                  color: fallbackCount > 0 ? 'var(--accent-signal)' : 'var(--text-secondary)',
+                }}
+              >
+                {fallbackCount > 0 && (
+                  <span
+                    className="w-1.5 h-1.5 rounded-full shrink-0"
+                    style={{ backgroundColor: 'var(--accent-signal)' }}
+                  />
+                )}
+                {localizedReadyCount}/{project.screenshots.length}
+              </span>
+            )}
           </button>
 
           <button
@@ -431,7 +462,7 @@ export function StudioPage() {
           decks={project.decks}
           activeDeckId={activeDeck.id}
           appName={project.name}
-          screenshots={project.screenshots}
+          screenshots={deckScreenshots}
           generatedAssets={project.generated_assets}
           onSelectDeck={setActiveDeckId}
           onRenameDeck={(id, name) => void renameDeck(id, name)}
@@ -443,21 +474,32 @@ export function StudioPage() {
         <StageViewport
           deck={activeDeck}
           appName={project.name}
-          screenshots={project.screenshots}
+          screenshots={deckScreenshots}
           generatedAssets={project.generated_assets}
         />
 
         <InspectorPanel
           projectId={project.id}
           deck={activeDeck}
-          screenshots={project.screenshots}
+          screenshots={deckScreenshots}
           extractedPalette={project.extracted_palette}
           generatedAssets={project.generated_assets}
         />
       </div>
 
-      <ScreenshotsDrawer open={screenshotsOpen} onClose={() => setScreenshotsOpen(false)} />
-      <TranslateModal open={translateOpen} deck={activeDeck} onClose={() => setTranslateOpen(false)} />
+      <ScreenshotsDrawer
+        open={screenshotsOpen}
+        activeLanguage={activeDeck.language}
+        onClose={() => setScreenshotsOpen(false)}
+      />
+      <TranslateModal
+        open={translateOpen}
+        projectId={project.id}
+        deck={activeDeck}
+        screenshots={project.screenshots}
+        baseLanguage={baseLanguage}
+        onClose={() => setTranslateOpen(false)}
+      />
       <AccountSecurityModal open={accountOpen} onClose={() => setAccountOpen(false)} />
       <ExportModal
         open={exportOpen}

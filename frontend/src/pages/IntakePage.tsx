@@ -12,6 +12,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   CheckCircle2,
+  FolderUp,
   GripVertical,
   Loader2,
   RefreshCw,
@@ -26,6 +27,8 @@ import { TopBar } from '../components/layout/TopBar';
 import { ProviderSettingsModal } from '../components/settings/ProviderSettingsModal';
 import {
   getAssetUrl,
+  getScreenshotLocaleStatus,
+  resolveScreenshotsForLocale,
   type BackgroundMode,
   type CanvasPreset,
   type DeviceFrame,
@@ -146,6 +149,7 @@ export function IntakePage() {
   const navigate = useNavigate();
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
   const dropInputRef = useRef<HTMLInputElement>(null);
+  const batchLocaleInputRef = useRef<HTMLInputElement>(null);
 
   const [project, setProject] = useState<ProjectDetail | null>(null);
   const [appName, setAppName] = useState('');
@@ -207,7 +211,7 @@ export function IntakePage() {
           pid = created.id;
           navigate(`/projects/${created.id}/intake`, { replace: true });
         }
-        await api.uploadScreenshots(pid, validFiles);
+        await api.uploadScreenshots(pid, validFiles, undefined, language);
         const refreshed = await api.getProject(pid);
         setProject(refreshed);
       } catch (err) {
@@ -216,7 +220,7 @@ export function IntakePage() {
         setUploading(false);
       }
     },
-    [project?.id, appName, pitch, navigate]
+    [project?.id, appName, pitch, language, navigate]
   );
 
   // Prevent browser from navigating away when files are dropped anywhere on the page or pasted
@@ -268,11 +272,26 @@ export function IntakePage() {
   const handleReplaceFile = async (shotId: string, file: File) => {
     if (!project) return;
     try {
-      await api.replaceScreenshot(project.id, shotId, file);
+      await api.replaceScreenshot(project.id, shotId, file, language);
       const refreshed = await api.getProject(project.id);
       setProject(refreshed);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Replace failed');
+    }
+  };
+
+  const handleBatchLocalizeForIntake = async (files: File[]) => {
+    if (!project || files.length === 0) return;
+    setErrorMsg(null);
+    setUploading(true);
+    try {
+      await api.batchLocalizeScreenshots(project.id, language, files);
+      const refreshed = await api.getProject(project.id);
+      setProject(refreshed);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Localized batch upload failed');
+    } finally {
+      setUploading(false);
     }
   };
 
@@ -364,7 +383,12 @@ export function IntakePage() {
     }
   };
 
-  const shots = project?.screenshots ?? [];
+  const rawShots = project?.screenshots ?? [];
+  const shots = resolveScreenshotsForLocale(rawShots, language);
+  const baseLang = project?.decks[0]?.language ?? language;
+  const fallbackCount = rawShots.filter(
+    (s) => getScreenshotLocaleStatus(s, language, baseLang) === 'fallback'
+  ).length;
   const palette = project?.extracted_palette ?? [];
 
   return (
@@ -473,6 +497,47 @@ export function IntakePage() {
               >
                 <AlertTriangle size={14} className="shrink-0 mt-0.5" />
                 <span>{errorMsg}</span>
+              </div>
+            )}
+
+            {/* Per-Locale Localization Callout when switching target language */}
+            {shots.length > 0 && fallbackCount > 0 && (
+              <div
+                className="rounded-[10px] border p-3 flex flex-wrap items-center justify-between gap-2.5"
+                style={{
+                  borderColor: 'var(--border-strong)',
+                  backgroundColor: 'var(--bg-surface)',
+                }}
+              >
+                <div className="text-[12px]" style={{ color: 'var(--text-secondary)' }}>
+                  <strong style={{ color: 'var(--accent-signal)' }}>{fallbackCount} slot(s)</strong> don&apos;t have dedicated{' '}
+                  <span className="font-mono-tech uppercase">{language}</span> captures yet.
+                </div>
+                <input
+                  ref={batchLocaleInputRef}
+                  type="file"
+                  multiple
+                  accept="image/png,image/jpeg,image/webp"
+                  className="hidden"
+                  onChange={(e) => {
+                    const picked = e.target.files ? Array.from(e.target.files) : [];
+                    e.target.value = '';
+                    void handleBatchLocalizeForIntake(picked);
+                  }}
+                />
+                <button
+                  type="button"
+                  disabled={uploading}
+                  onClick={() => batchLocaleInputRef.current?.click()}
+                  className="h-8 px-3 rounded-[6px] text-[11.5px] font-medium flex items-center gap-1.5 cursor-pointer"
+                  style={{
+                    backgroundColor: 'var(--accent-primary)',
+                    color: 'var(--accent-primary-text)',
+                  }}
+                >
+                  <FolderUp size={13} />
+                  <span>Batch Upload {language.toUpperCase()} Screens</span>
+                </button>
               </div>
             )}
 

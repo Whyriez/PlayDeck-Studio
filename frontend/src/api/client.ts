@@ -178,11 +178,19 @@ export const api = {
   deleteProject: (projectId: string) =>
     requestJson<void>(`/api/projects/${projectId}`, { method: 'DELETE' }),
 
-  uploadScreenshots: async (projectId: string, files: File[], hints?: string[]) => {
+  uploadScreenshots: async (
+    projectId: string,
+    files: File[],
+    hints?: string[],
+    locale?: string
+  ) => {
     if (files.length === 0) {
       throw new Error('No image files selected.');
     }
     const form = new FormData();
+    if (locale) {
+      form.append('locale', locale);
+    }
     files.forEach((file, idx) => {
       form.append('files', file);
       if (hints && hints[idx] !== undefined) {
@@ -191,6 +199,19 @@ export const api = {
     });
     return requestJson<{ screenshots: Screenshot[]; extracted_palette: string[] }>(
       `/api/projects/${projectId}/screenshots`,
+      { method: 'POST', body: form }
+    );
+  },
+
+  batchLocalizeScreenshots: async (projectId: string, locale: string, files: File[]) => {
+    if (files.length === 0) {
+      throw new Error('No image files selected.');
+    }
+    const form = new FormData();
+    form.append('locale', locale);
+    files.forEach((file) => form.append('files', file));
+    return requestJson<{ screenshots: Screenshot[]; extracted_palette: string[] }>(
+      `/api/projects/${projectId}/screenshots/localize`,
       { method: 'POST', body: form }
     );
   },
@@ -206,14 +227,21 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
-  replaceScreenshot: (projectId: string, screenshotId: string, file: File) => {
+  replaceScreenshot: (projectId: string, screenshotId: string, file: File, locale?: string) => {
     const form = new FormData();
     form.append('file', file);
+    const qs = locale ? `?locale=${encodeURIComponent(locale)}` : '';
     return requestJson<{ screenshots: Screenshot[]; extracted_palette: string[] }>(
-      `/api/projects/${projectId}/screenshots/${screenshotId}/replace`,
+      `/api/projects/${projectId}/screenshots/${screenshotId}/replace${qs}`,
       { method: 'PUT', body: form }
     );
   },
+
+  deleteScreenshotLocale: (projectId: string, screenshotId: string, locale: string) =>
+    requestJson<Screenshot>(
+      `/api/projects/${projectId}/screenshots/${screenshotId}/locale/${encodeURIComponent(locale)}`,
+      { method: 'DELETE' }
+    ),
 
   deleteScreenshot: (projectId: string, screenshotId: string) =>
     requestJson<void>(`/api/projects/${projectId}/screenshots/${screenshotId}`, {
@@ -345,10 +373,12 @@ export const api = {
       method: 'POST',
     }),
 
-  calibrateSmartFrameFit: (projectId: string) =>
-    requestJson<Screenshot[]>(`/api/projects/${projectId}/smart-frame-fit`, {
+  calibrateSmartFrameFit: (projectId: string, locale?: string) => {
+    const qs = locale ? `?locale=${encodeURIComponent(locale)}` : '';
+    return requestJson<Screenshot[]>(`/api/projects/${projectId}/smart-frame-fit${qs}`, {
       method: 'POST',
-    }),
+    });
+  },
 };
 
 export async function analyzeProjectStream(

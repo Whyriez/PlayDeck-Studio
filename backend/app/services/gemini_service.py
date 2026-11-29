@@ -25,6 +25,7 @@ from app.schemas.ai import (
     FloatingChip,
     LayoutVariant,
 )
+from app.services.serializers import resolve_screenshot_file_for_locale
 from app.services.settings_service import mask_secret, parse_api_keys
 from app.services.storage import downscale_for_vision, has_transparent_corners
 
@@ -429,18 +430,19 @@ async def analyze_project_for_deck(
     ]
     if custom_brand_hex:
         brief_lines.append(f"Preferred Custom Brand Hex Color: {custom_brand_hex}")
-    if any(has_transparent_corners(s.file_path) for s in shots):
+    if any(has_transparent_corners(resolve_screenshot_file_for_locale(s, language)[0]) for s in shots):
         brief_lines.append(
             "Detected transparent outer corners on uploaded PNG(s) — likely pre-framed device mockups; prefer device_frame='none'."
         )
 
     parts: list[object] = ["\n".join(brief_lines)]
     for idx, shot in enumerate(shots):
+        shot_path, shot_w, shot_h, _is_loc = resolve_screenshot_file_for_locale(shot, language)
         hint_text = shot.user_hint or "No hint provided"
         parts.append(
-            f'[Screenshot Index {idx} | Hint: "{hint_text}" | Resolution: {shot.width}x{shot.height}]'
+            f'[Screenshot Index {idx} | Hint: "{hint_text}" | Resolution: {shot_w}x{shot_h}]'
         )
-        jpeg_bytes = downscale_for_vision(shot.file_path, max_height=1024, quality=82)
+        jpeg_bytes = downscale_for_vision(shot_path, max_height=1024, quality=82)
         parts.append(types.Part.from_bytes(data=jpeg_bytes, mime_type="image/jpeg"))
 
     raw_json = await _call_gemini_structured(
@@ -478,7 +480,8 @@ async def regenerate_slide_copy(
     )
     parts: list[object] = [prompt]
     if screenshot is not None:
-        jpeg_bytes = downscale_for_vision(screenshot.file_path, max_height=1024, quality=82)
+        shot_path, _w, _h, _is_loc = resolve_screenshot_file_for_locale(screenshot, deck.language)
+        jpeg_bytes = downscale_for_vision(shot_path, max_height=1024, quality=82)
         parts.append(types.Part.from_bytes(data=jpeg_bytes, mime_type="image/jpeg"))
 
     raw_json = await _call_gemini_structured(
@@ -590,6 +593,7 @@ async def calibrate_screenshot_bars(
     api_key: str | None = None,
     model_name: str,
     screenshots: Iterable[Screenshot],
+    locale: str | None = None,
 ) -> list[AIScreenBarDetection]:
     """Use Gemini Vision to precisely measure top OS status bar & bottom OS nav bar crop percentages."""
     shots = list(screenshots)
@@ -605,8 +609,9 @@ async def calibrate_screenshot_bars(
         "Typical Android top status bar is 3.2 to 4.8%; bottom OS nav bar is 2.5 to 5.0%. Use 0.0 if none or pre-framed."
     ]
     for idx, shot in enumerate(shots):
-        parts.append(f"[Screenshot Index {idx} | Resolution: {shot.width}x{shot.height}]")
-        jpeg_bytes = downscale_for_vision(shot.file_path, max_height=1024, quality=82)
+        shot_path, shot_w, shot_h, _is_loc = resolve_screenshot_file_for_locale(shot, locale)
+        parts.append(f"[Screenshot Index {idx} | Resolution: {shot_w}x{shot_h}]")
+        jpeg_bytes = downscale_for_vision(shot_path, max_height=1024, quality=82)
         parts.append(types.Part.from_bytes(data=jpeg_bytes, mime_type="image/jpeg"))
 
     raw_json = await _call_gemini_structured(

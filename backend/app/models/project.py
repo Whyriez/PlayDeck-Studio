@@ -63,6 +63,7 @@ class Screenshot(Base):
     sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     user_hint: Mapped[str] = mapped_column(Text, default="", nullable=False)
     edge_profile_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    localized_files_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
     version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
 

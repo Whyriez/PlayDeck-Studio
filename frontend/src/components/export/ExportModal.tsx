@@ -16,6 +16,7 @@ import { FeatureGraphicCanvas } from '../../canvas/FeatureGraphicCanvas';
 import { useStudioStore } from '../../store/useStudioStore';
 import {
   CANVAS_PRESETS,
+  resolveScreenshotsForLocale,
   type Deck,
   type DeckTheme,
   type DeviceFrame as DeviceFrameType,
@@ -88,11 +89,13 @@ export function ExportModal({ open, project, deck, onClose }: ExportModalProps) 
       ? deck.slides.find((s) => s.id === selectedTarget) ?? deck.slides[0]
       : deck.slides[0];
 
+  const deckScreenshots = resolveScreenshotsForLocale(project.screenshots, deck.language);
+
   const findScreenshot = (id?: string | null): Screenshot | null =>
-    id ? project.screenshots.find((s) => s.id === id) ?? null : null;
+    id ? deckScreenshots.find((s) => s.id === id) ?? null : null;
 
   const activeMockupScreenshot =
-    findScreenshot(activeSlide?.screenshot_id) ?? project.screenshots[0] ?? null;
+    findScreenshot(activeSlide?.screenshot_id) ?? deckScreenshots[0] ?? null;
 
   const captureOffscreen = async (target: OffscreenRenderTarget): Promise<Blob> => {
     flushSync(() => {
@@ -252,7 +255,7 @@ export function ExportModal({ open, project, deck, onClose }: ExportModalProps) 
     }
 
     if (items.length === 0) {
-      project.screenshots.forEach((shot, i) => {
+      deckScreenshots.forEach((shot, i) => {
         items.push({
           filename: `${String(i + 1).padStart(2, '0')}_mockup.png`,
           slide: null,
@@ -456,7 +459,7 @@ export function ExportModal({ open, project, deck, onClose }: ExportModalProps) 
 
                 <button
                   type="button"
-                  disabled={exporting || project.screenshots.length === 0}
+                  disabled={exporting || deckScreenshots.length === 0}
                   onClick={handleExportAllMockupsZip}
                   className="p-2.5 rounded-[10px] border flex items-center justify-between cursor-pointer disabled:opacity-50"
                   style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-app)' }}
@@ -521,7 +524,7 @@ export function ExportModal({ open, project, deck, onClose }: ExportModalProps) 
                 slide={renderTarget.slide}
                 deckTheme={deck.theme}
                 canvasPreset={deck.canvas_preset}
-                screenshots={project.screenshots}
+                screenshots={deckScreenshots}
                 generatedAssets={project.generated_assets}
                 showSafeZones={false}
                 interactive={false}
@@ -531,7 +534,7 @@ export function ExportModal({ open, project, deck, onClose }: ExportModalProps) 
                 config={deck.feature_graphic}
                 appName={project.name}
                 theme={deck.theme}
-                screenshots={project.screenshots}
+                screenshots={deckScreenshots}
                 generatedAssets={project.generated_assets}
                 interactive={false}
               />

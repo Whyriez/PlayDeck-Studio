@@ -21,6 +21,15 @@ class ScreenshotEdgeProfile(BaseModel):
     is_preframed: bool = False
 
 
+class LocalizedScreenshotVariant(BaseModel):
+    file_path: str
+    original_filename: str = ""
+    width: int
+    height: int
+    edge_profile: ScreenshotEdgeProfile = Field(default_factory=ScreenshotEdgeProfile)
+    version: int = 1
+
+
 class ScreenshotRead(BaseModel):
     id: str
     project_id: str
@@ -31,6 +40,7 @@ class ScreenshotRead(BaseModel):
     sort_order: int
     user_hint: str
     edge_profile: ScreenshotEdgeProfile = Field(default_factory=ScreenshotEdgeProfile)
+    localized_files: dict[str, LocalizedScreenshotVariant] = Field(default_factory=dict)
     version: int
     created_at: datetime
 

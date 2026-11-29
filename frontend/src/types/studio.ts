@@ -161,6 +161,15 @@ export interface ScreenshotEdgeProfile {
   is_preframed: boolean;
 }
 
+export interface LocalizedScreenshotVariant {
+  file_path: string;
+  original_filename: string;
+  width: number;
+  height: number;
+  edge_profile?: ScreenshotEdgeProfile;
+  version: number;
+}
+
 export interface Screenshot {
   id: string;
   project_id: string;
@@ -171,6 +180,7 @@ export interface Screenshot {
   sort_order: number;
   user_hint: string;
   edge_profile?: ScreenshotEdgeProfile;
+  localized_files?: Record<string, LocalizedScreenshotVariant>;
   version: number;
   created_at: string;
 }
@@ -365,6 +375,58 @@ export function formatDeckLabel(deck: { name?: string; language: string }, index
   const trimmed = (deck.name ?? '').trim();
   if (trimmed) return trimmed;
   return `Deck ${index + 1} · ${deck.language.toUpperCase()}`;
+}
+
+export function normalizeLocale(lang?: string | null): string {
+  return (lang ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]/g, '')
+    .slice(0, 16);
+}
+
+export function resolveScreenshotForLocale(
+  shot: Screenshot,
+  locale?: string | null
+): Screenshot {
+  const norm = normalizeLocale(locale);
+  if (!norm || !shot.localized_files) return shot;
+  const variant = shot.localized_files[norm];
+  if (!variant) return shot;
+  return {
+    ...shot,
+    file_path: variant.file_path,
+    original_filename: variant.original_filename || shot.original_filename,
+    width: variant.width,
+    height: variant.height,
+    edge_profile: variant.edge_profile ?? shot.edge_profile,
+    version: variant.version ?? shot.version,
+  };
+}
+
+export function resolveScreenshotsForLocale(
+  screenshots: Screenshot[],
+  locale?: string | null
+): Screenshot[] {
+  return screenshots.map((shot) => resolveScreenshotForLocale(shot, locale));
+}
+
+export function getScreenshotLocaleStatus(
+  shot: Screenshot,
+  locale: string,
+  baseLocale?: string
+): 'localized' | 'base_native' | 'fallback' {
+  const norm = normalizeLocale(locale);
+  const baseNorm = normalizeLocale(baseLocale);
+  const locMap = shot.localized_files ?? {};
+  if (norm && locMap[norm]) {
+    return 'localized';
+  }
+  const hasAnyOtherLocalized = Object.keys(locMap).some((k) => k !== norm);
+  if (!hasAnyOtherLocalized && (!baseNorm || baseNorm === norm)) {
+    return 'base_native';
+  }
+  return 'fallback';
 }
 
 export function getAssetUrl(filePath: string, version?: number): string {

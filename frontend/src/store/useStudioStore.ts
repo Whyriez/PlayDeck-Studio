@@ -57,6 +57,7 @@ interface StudioState {
   addTranslatedDeck: (deck: Deck) => void;
   applyReplacedScreenshot: (screenshot: Screenshot, palette: string[]) => void;
   addUploadedScreenshots: (screenshots: Screenshot[], palette: string[]) => void;
+  setAllScreenshots: (screenshots: Screenshot[], palette?: string[]) => void;
   updateScreenshotsMetadata: (screenshots: Screenshot[]) => void;
   removeScreenshotFromProject: (screenshotId: string, palette: string[]) => void;
   addGeneratedAsset: (asset: GeneratedAsset) => void;
@@ -436,6 +437,18 @@ export const useStudioStore = create<StudioState>((set, get) => {
             ...state.project,
             extracted_palette: palette,
             screenshots: [...state.project.screenshots, ...screenshots],
+          },
+        };
+      }),
+
+    setAllScreenshots: (screenshots, palette) =>
+      set((state) => {
+        if (!state.project) return {};
+        return {
+          project: {
+            ...state.project,
+            extracted_palette: palette ?? state.project.extracted_palette,
+            screenshots,
           },
         };
       }),

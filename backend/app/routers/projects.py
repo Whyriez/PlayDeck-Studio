@@ -7,7 +7,7 @@ import json
 from typing import Optional
 from uuid import uuid4
 
-from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -27,6 +27,7 @@ from app.schemas.project import (
 )
 from app.services.auth_service import require_current_user
 from app.services.serializers import (
+    normalize_locale_key,
     serialize_project_detail,
     serialize_project_list_item,
     serialize_screenshot,
@@ -43,6 +44,103 @@ from app.services.storage import (
 )
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
+
+
+def _parse_loc_json(shot: Screenshot) -> dict[str, dict[str, object]]:
+    raw = (getattr(shot, "localized_files_json", "") or "").strip()
+    if not raw or raw == "{}":
+        return {}
+    try:
+        data = json.loads(raw)
+        if isinstance(data, dict):
+            return {
+                normalize_locale_key(str(k)): v
+                for k, v in data.items()
+                if normalize_locale_key(str(k)) and isinstance(v, dict)
+            }
+    except Exception:
+        pass
+    return {}
+
+
+def _all_shot_paths(shot: Screenshot) -> set[str]:
+    paths: set[str] = {shot.file_path} if shot.file_path else set()
+    for entry in _parse_loc_json(shot).values():
+        fp = entry.get("file_path")
+        if isinstance(fp, str) and fp:
+            paths.add(fp)
+    return paths
+
+
+def _pin_base_locale_if_needed(
+    project: Project,
+    shot: Screenshot,
+    target_locale: str,
+) -> dict[str, dict[str, object]]:
+    """Preserve existing base screenshot under the project's primary deck locale before adding another locale."""
+    loc_map = _parse_loc_json(shot)
+    if loc_map:
+        return loc_map
+
+    decks_sorted = sorted(project.decks, key=lambda d: d.created_at) if project.decks else []
+    base_lang = normalize_locale_key(decks_sorted[0].language) if decks_sorted else ""
+    if base_lang and base_lang != target_locale and shot.file_path:
+        try:
+            base_edge = json.loads(shot.edge_profile_json) if shot.edge_profile_json else {}
+        except Exception:
+            base_edge = {}
+        if not (isinstance(base_edge, dict) and "top_bg_hex" in base_edge):
+            base_edge = inspect_screenshot_edges(shot.file_path)
+        loc_map[base_lang] = {
+            "file_path": shot.file_path,
+            "original_filename": shot.original_filename,
+            "width": shot.width,
+            "height": shot.height,
+            "edge_profile": base_edge,
+            "version": shot.version,
+        }
+    return loc_map
+
+
+def _apply_localized_upload_to_slot(
+    project: Project,
+    shot: Screenshot,
+    norm_locale: str,
+    rel_path: str,
+    orig_name: str,
+    width: int,
+    height: int,
+    background_tasks: BackgroundTasks,
+) -> None:
+    """Assign an uploaded file to `norm_locale` on `shot`, keeping base/other locales intact."""
+    before_paths = _all_shot_paths(shot)
+    loc_map = _pin_base_locale_if_needed(project, shot, norm_locale)
+    prev_variant = loc_map.get(norm_locale) or {}
+    next_variant_ver = int(prev_variant.get("version") or shot.version or 1) + 1  # type: ignore[arg-type]
+    edge_profile = inspect_screenshot_edges(rel_path)
+
+    loc_map[norm_locale] = {
+        "file_path": rel_path,
+        "original_filename": orig_name,
+        "width": width,
+        "height": height,
+        "edge_profile": edge_profile,
+        "version": next_variant_ver,
+    }
+
+    if len(loc_map) <= 1:
+        shot.file_path = rel_path
+        shot.original_filename = orig_name
+        shot.width = width
+        shot.height = height
+        shot.edge_profile_json = json.dumps(edge_profile)
+
+    shot.localized_files_json = json.dumps(loc_map)
+    shot.version += 1
+
+    after_paths = _all_shot_paths(shot)
+    for orphan in before_paths - after_paths:
+        background_tasks.add_task(delete_storage_file, orphan)
 
 
 async def _load_full_project(db: AsyncSession, project_id: str, owner_id: str | None = None) -> Project:
@@ -169,6 +267,22 @@ async def duplicate_project(
         new_shot_id = str(uuid4())
         shot_id_map[shot.id] = new_shot_id
         new_rel_path = copy_storage_file(shot.file_path, new_project_id, "screenshots", new_shot_id)
+        src_loc_map = _parse_loc_json(shot)
+        copied_loc_map: dict[str, dict[str, object]] = {}
+        copied_path_cache: dict[str, str] = {shot.file_path: new_rel_path}
+        for loc_key, entry in src_loc_map.items():
+            src_fp = str(entry.get("file_path") or "")
+            if not src_fp:
+                continue
+            if src_fp not in copied_path_cache:
+                copied_path_cache[src_fp] = copy_storage_file(
+                    src_fp, new_project_id, "screenshots", f"{new_shot_id}_{loc_key}"
+                )
+            copied_loc_map[loc_key] = {
+                **entry,
+                "file_path": copied_path_cache[src_fp],
+                "version": 1,
+            }
         db.add(
             Screenshot(
                 id=new_shot_id,
@@ -180,6 +294,7 @@ async def duplicate_project(
                 sort_order=shot.sort_order,
                 user_hint=shot.user_hint,
                 edge_profile_json=shot.edge_profile_json or json.dumps(inspect_screenshot_edges(new_rel_path)),
+                localized_files_json=json.dumps(copied_loc_map),
                 version=1,
             )
         )
@@ -277,12 +392,14 @@ async def upload_screenshots(
     project_id: str,
     files: list[UploadFile] = File(...),
     hints: Optional[list[str]] = Form(default=None),
+    locale: Optional[str] = Form(default=None),
     db: AsyncSession = Depends(get_db),
 ) -> ScreenshotUploadResponse:
     project = await db.get(Project, project_id)
     if project is None:
         raise HTTPException(status_code=404, detail="Project not found.")
 
+    norm_locale = normalize_locale_key(locale)
     existing = (
         await db.execute(
             select(Screenshot).where(Screenshot.project_id == project_id).order_by(Screenshot.sort_order)
@@ -299,6 +416,16 @@ async def upload_screenshots(
 
         hint_val = hints[idx].strip() if hints and idx < len(hints) else ""
         edge_profile = inspect_screenshot_edges(rel_path)
+        loc_payload: dict[str, dict[str, object]] = {}
+        if norm_locale:
+            loc_payload[norm_locale] = {
+                "file_path": rel_path,
+                "original_filename": orig_name,
+                "width": width,
+                "height": height,
+                "edge_profile": edge_profile,
+                "version": 1,
+            }
         shot = Screenshot(
             id=str(uuid4()),
             project_id=project_id,
@@ -309,6 +436,7 @@ async def upload_screenshots(
             sort_order=next_order + idx,
             user_hint=hint_val,
             edge_profile_json=json.dumps(edge_profile),
+            localized_files_json=json.dumps(loc_payload),
             version=1,
         )
         db.add(shot)
@@ -323,6 +451,97 @@ async def upload_screenshots(
 
     return ScreenshotUploadResponse(
         screenshots=[serialize_screenshot(s) for s in created],
+        extracted_palette=palette,
+    )
+
+
+@router.post("/{project_id}/screenshots/localize", response_model=ScreenshotUploadResponse)
+async def batch_localize_screenshots(
+    project_id: str,
+    background_tasks: BackgroundTasks,
+    locale: str = Form(...),
+    files: list[UploadFile] = File(...),
+    db: AsyncSession = Depends(get_db),
+) -> ScreenshotUploadResponse:
+    """Batch upload screenshots for a specific deck language, matching screen slots #1..N in order."""
+    norm_locale = normalize_locale_key(locale)
+    if not norm_locale:
+        raise HTTPException(status_code=400, detail="A valid target language code is required.")
+
+    project = (
+        await db.execute(
+            select(Project)
+            .where(Project.id == project_id)
+            .options(selectinload(Project.screenshots), selectinload(Project.decks))
+        )
+    ).scalar_one_or_none()
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found.")
+
+    existing = sorted(project.screenshots, key=lambda s: s.sort_order)
+    next_order = (existing[-1].sort_order + 1) if existing else 0
+    created_new = False
+
+    for idx, upload in enumerate(files):
+        try:
+            rel_path, orig_name, width, height = await save_uploaded_image(upload, project_id, "screenshots")
+        except StorageError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+        if idx < len(existing):
+            _apply_localized_upload_to_slot(
+                project=project,
+                shot=existing[idx],
+                norm_locale=norm_locale,
+                rel_path=rel_path,
+                orig_name=orig_name,
+                width=width,
+                height=height,
+                background_tasks=background_tasks,
+            )
+        else:
+            edge_profile = inspect_screenshot_edges(rel_path)
+            loc_payload = {
+                norm_locale: {
+                    "file_path": rel_path,
+                    "original_filename": orig_name,
+                    "width": width,
+                    "height": height,
+                    "edge_profile": edge_profile,
+                    "version": 1,
+                }
+            }
+            shot = Screenshot(
+                id=str(uuid4()),
+                project_id=project_id,
+                file_path=rel_path,
+                original_filename=orig_name,
+                width=width,
+                height=height,
+                sort_order=next_order + (idx - len(existing)),
+                user_hint="",
+                edge_profile_json=json.dumps(edge_profile),
+                localized_files_json=json.dumps(loc_payload),
+                version=1,
+            )
+            db.add(shot)
+            existing.append(shot)
+            created_new = True
+
+    await db.flush()
+    if created_new:
+        palette = await _refresh_project_palette(db, project)
+    else:
+        palette = json.loads(project.extracted_palette_json) if project.extracted_palette_json else []
+    await db.commit()
+
+    refreshed = (
+        await db.execute(
+            select(Screenshot).where(Screenshot.project_id == project_id).order_by(Screenshot.sort_order)
+        )
+    ).scalars().all()
+    return ScreenshotUploadResponse(
+        screenshots=[serialize_screenshot(s) for s in refreshed],
         extracted_palette=palette,
     )
 
@@ -352,39 +571,88 @@ async def replace_screenshot(
     screenshot_id: str,
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
+    locale: Optional[str] = Query(default=None),
     db: AsyncSession = Depends(get_db),
 ) -> ScreenshotUploadResponse:
-    """Redesign Refresh Mode: replace file bytes in place & bump version for cache-busting."""
-    project = await db.get(Project, project_id)
+    """Replace base screenshot or a specific language variant (`?locale=id`) in place."""
+    project = (
+        await db.execute(
+            select(Project).where(Project.id == project_id).options(selectinload(Project.decks))
+        )
+    ).scalar_one_or_none()
     shot = await db.get(Screenshot, screenshot_id)
     if project is None or shot is None or shot.project_id != project_id:
         raise HTTPException(status_code=404, detail="Screenshot not found.")
 
-    old_path = shot.file_path
+    norm_locale = normalize_locale_key(locale)
     try:
         rel_path, orig_name, width, height = await save_uploaded_image(file, project_id, "screenshots")
     except StorageError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
-    shot.file_path = rel_path
-    shot.original_filename = orig_name
-    shot.width = width
-    shot.height = height
-    shot.edge_profile_json = json.dumps(inspect_screenshot_edges(rel_path))
-    shot.version += 1
+    if norm_locale:
+        _apply_localized_upload_to_slot(
+            project=project,
+            shot=shot,
+            norm_locale=norm_locale,
+            rel_path=rel_path,
+            orig_name=orig_name,
+            width=width,
+            height=height,
+            background_tasks=background_tasks,
+        )
+        await db.flush()
+        palette = json.loads(project.extracted_palette_json) if project.extracted_palette_json else []
+    else:
+        before_paths = _all_shot_paths(shot)
+        shot.file_path = rel_path
+        shot.original_filename = orig_name
+        shot.width = width
+        shot.height = height
+        shot.edge_profile_json = json.dumps(inspect_screenshot_edges(rel_path))
+        shot.version += 1
+        after_paths = _all_shot_paths(shot)
+        for orphan in before_paths - after_paths:
+            background_tasks.add_task(delete_storage_file, orphan)
+        await db.flush()
+        palette = await _refresh_project_palette(db, project)
 
-    await db.flush()
-    palette = await _refresh_project_palette(db, project)
     await db.commit()
     await db.refresh(shot)
-
-    if old_path != rel_path:
-        background_tasks.add_task(delete_storage_file, old_path)
 
     return ScreenshotUploadResponse(
         screenshots=[serialize_screenshot(shot)],
         extracted_palette=palette,
     )
+
+
+@router.delete("/{project_id}/screenshots/{screenshot_id}/locale/{locale}", response_model=ScreenshotRead)
+async def delete_screenshot_locale_variant(
+    project_id: str,
+    screenshot_id: str,
+    locale: str,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+) -> ScreenshotRead:
+    """Remove a localized screenshot variant so the screen slot falls back to its base image."""
+    norm_locale = normalize_locale_key(locale)
+    shot = await db.get(Screenshot, screenshot_id)
+    if shot is None or shot.project_id != project_id:
+        raise HTTPException(status_code=404, detail="Screenshot not found.")
+
+    before_paths = _all_shot_paths(shot)
+    loc_map = _parse_loc_json(shot)
+    if norm_locale in loc_map:
+        loc_map.pop(norm_locale, None)
+        shot.localized_files_json = json.dumps(loc_map)
+        shot.version += 1
+        after_paths = _all_shot_paths(shot)
+        for orphan in before_paths - after_paths:
+            background_tasks.add_task(delete_storage_file, orphan)
+        await db.commit()
+        await db.refresh(shot)
+
+    return serialize_screenshot(shot)
 
 
 @router.delete("/{project_id}/screenshots/{screenshot_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -399,9 +667,10 @@ async def delete_screenshot(
     if project is None or shot is None or shot.project_id != project_id:
         raise HTTPException(status_code=404, detail="Screenshot not found.")
 
-    old_path = shot.file_path
+    paths_to_delete = _all_shot_paths(shot)
     await db.delete(shot)
     await db.flush()
     await _refresh_project_palette(db, project)
     await db.commit()
-    background_tasks.add_task(delete_storage_file, old_path)
+    for path in paths_to_delete:
+        background_tasks.add_task(delete_storage_file, path)

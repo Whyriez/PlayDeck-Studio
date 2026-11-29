@@ -67,6 +67,10 @@ def _ensure_sqlite_columns(sync_conn: Any) -> None:
         sync_conn.exec_driver_sql(
             "ALTER TABLE screenshots ADD COLUMN edge_profile_json TEXT NOT NULL DEFAULT '{}'"
         )
+    if shot_rows and "localized_files_json" not in shot_cols:
+        sync_conn.exec_driver_sql(
+            "ALTER TABLE screenshots ADD COLUMN localized_files_json TEXT NOT NULL DEFAULT '{}'"
+        )
 
 
 async def init_db() -> None:

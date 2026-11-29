@@ -148,7 +148,7 @@ export function InspectorPanel({
   const handleCalibrateSmartFrameFit = async () => {
     setFitCalibrating(true);
     try {
-      const updatedShots = await api.calibrateSmartFrameFit(projectId);
+      const updatedShots = await api.calibrateSmartFrameFit(projectId, deck.language);
       updateScreenshotsMetadata(updatedShots);
     } finally {
       setFitCalibrating(false);

@@ -6,7 +6,8 @@ import json
 from collections.abc import AsyncGenerator
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from typing import Optional
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -39,7 +40,13 @@ from app.services.gemini_service import (
     regenerate_slide_copy,
     translate_deck_copy,
 )
-from app.services.serializers import serialize_deck, serialize_screenshot, serialize_slide
+from app.services.serializers import (
+    normalize_locale_key,
+    resolve_screenshot_file_for_locale,
+    serialize_deck,
+    serialize_screenshot,
+    serialize_slide,
+)
 from app.services.settings_service import get_effective_provider_config
 from app.services.storage import (
     extract_dominant_palette,
@@ -130,7 +137,11 @@ async def analyze_project(
                 },
             )
 
-            preframed_count = sum(1 for s in shots if has_transparent_corners(s.file_path))
+            preframed_count = sum(
+                1
+                for s in shots
+                if has_transparent_corners(resolve_screenshot_file_for_locale(s, payload.language)[0])
+            )
             resolved_device_frame = (
                 payload.device_frame_override
                 if payload.device_frame_override is not None
@@ -143,17 +154,28 @@ async def analyze_project(
 
             # Update each screenshot's OS bar & seam color profile using Gemini Vision + Pillow boundary sampling
             bar_map = {b.screenshot_index: b for b in blueprint.screen_bars}
+            norm_lang = normalize_locale_key(payload.language)
             for idx, shot in enumerate(shots):
                 ai_bar = bar_map.get(idx)
+                shot_path, _w, _h, is_localized = resolve_screenshot_file_for_locale(shot, norm_lang)
                 edge_profile = inspect_screenshot_edges(
-                    shot.file_path,
+                    shot_path,
                     ai_top_crop_pct=ai_bar.top_crop_pct if ai_bar is not None else None,
                     ai_bottom_crop_pct=ai_bar.bottom_crop_pct if ai_bar is not None else None,
                     ai_action_bar_crop_pct=ai_bar.action_bar_crop_pct if ai_bar is not None else None,
                     ai_action_bar_title=ai_bar.action_bar_title if ai_bar is not None else "",
                     ai_action_bar_has_back=ai_bar.action_bar_has_back if ai_bar is not None else False,
                 )
-                shot.edge_profile_json = json.dumps(edge_profile)
+                if is_localized and norm_lang:
+                    try:
+                        loc_map = json.loads(shot.localized_files_json) if shot.localized_files_json else {}
+                        if isinstance(loc_map, dict) and isinstance(loc_map.get(norm_lang), dict):
+                            loc_map[norm_lang]["edge_profile"] = edge_profile
+                            shot.localized_files_json = json.dumps(loc_map)
+                    except Exception:
+                        pass
+                else:
+                    shot.edge_profile_json = json.dumps(edge_profile)
 
             theme = DeckTheme(
                 bg_primary=blueprint.theme.bg_primary,
@@ -638,6 +660,7 @@ async def post_translate_deck(
 @router.post("/api/projects/{project_id}/smart-frame-fit", response_model=list[ScreenshotRead])
 async def post_calibrate_smart_frame_fit(
     project_id: str,
+    locale: Optional[str] = Query(default=None),
     db: AsyncSession = Depends(get_db),
 ) -> list[ScreenshotRead]:
     """Run hybrid Gemini Vision + Pillow edge profiling to fit screenshots cleanly into OS device frames."""
@@ -653,6 +676,7 @@ async def post_calibrate_smart_frame_fit(
     if not shots:
         return []
 
+    norm_locale = normalize_locale_key(locale)
     cfg = await get_effective_provider_config(db)
     bar_map: dict[int, object] = {}
     if cfg.gemini_api_keys:
@@ -661,6 +685,7 @@ async def post_calibrate_smart_frame_fit(
                 api_keys=cfg.gemini_api_keys,
                 model_name=cfg.gemini_model,
                 screenshots=shots,
+                locale=norm_locale or None,
             )
             bar_map = {b.screenshot_index: b for b in ai_bars}
         except GeminiServiceError:
@@ -669,15 +694,25 @@ async def post_calibrate_smart_frame_fit(
 
     for idx, shot in enumerate(shots):
         ai_bar = bar_map.get(idx)
+        shot_path, _w, _h, is_localized = resolve_screenshot_file_for_locale(shot, norm_locale)
         edge_profile = inspect_screenshot_edges(
-            shot.file_path,
+            shot_path,
             ai_top_crop_pct=getattr(ai_bar, "top_crop_pct", None) if ai_bar is not None else None,
             ai_bottom_crop_pct=getattr(ai_bar, "bottom_crop_pct", None) if ai_bar is not None else None,
             ai_action_bar_crop_pct=getattr(ai_bar, "action_bar_crop_pct", None) if ai_bar is not None else None,
             ai_action_bar_title=getattr(ai_bar, "action_bar_title", "") if ai_bar is not None else "",
             ai_action_bar_has_back=bool(getattr(ai_bar, "action_bar_has_back", False)) if ai_bar is not None else False,
         )
-        shot.edge_profile_json = json.dumps(edge_profile)
+        if is_localized and norm_locale:
+            try:
+                loc_map = json.loads(shot.localized_files_json) if shot.localized_files_json else {}
+                if isinstance(loc_map, dict) and isinstance(loc_map.get(norm_locale), dict):
+                    loc_map[norm_locale]["edge_profile"] = edge_profile
+                    shot.localized_files_json = json.dumps(loc_map)
+            except Exception:
+                pass
+        else:
+            shot.edge_profile_json = json.dumps(edge_profile)
 
     await db.commit()
     for s in shots:
