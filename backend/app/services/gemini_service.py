@@ -17,8 +17,10 @@ from app.models.deck import Deck, Slide
 from app.models.project import Project, Screenshot
 from app.schemas.ai import (
     AISlideCopyAlternatives,
+    AISlidePlan,
     AITranslatedDeckSchema,
     DeckBlueprintSchema,
+    FloatingChip,
     LayoutVariant,
 )
 from app.services.settings_service import mask_secret, parse_api_keys
@@ -148,7 +150,23 @@ def sanitize_blueprint(blueprint: DeckBlueprintSchema, num_screenshots: int) -> 
     if contrast_ratio(bg_primary, blueprint.theme.subheadline_color) < 3.5:
         blueprint.theme.subheadline_color = "#CBD5E1" if bg_lum < 0.4 else "#5C5C57"
 
-    # 2. Clamp screenshot indices & enforce anti-monotony layout variety
+    # 2. Ensure non-empty slides, clamp screenshot indices & enforce anti-monotony layout variety
+    if not blueprint.slides:
+        blueprint.slides = [
+            AISlidePlan(
+                slide_order=0,
+                screenshot_index=0,
+                secondary_screenshot_index=None,
+                layout_variant="hero_center",
+                badge_text="HIGHLIGHT",
+                headline="Smart App Experience",
+                highlight_word="Smart",
+                subheadline="Designed for speed, clarity, and everyday productivity.",
+                callout_chips=[FloatingChip(text="Fast & Clean", icon="zap")],
+                bg_prompt="minimalist dark editorial studio light gradient",
+            )
+        ]
+
     max_idx = max(0, num_screenshots - 1)
     prev_layout: LayoutVariant | None = None
     blueprint.slides.sort(key=lambda s: s.slide_order)

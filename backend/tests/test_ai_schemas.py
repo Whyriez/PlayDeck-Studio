@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import json
+
 from app.schemas.ai import (
     AIASOCopyPlan,
     AIFeatureGraphicPlan,
     AISlidePlan,
     AIThemePlan,
     DeckBlueprintSchema,
+    FloatingChip,
 )
 from app.services.gemini_service import contrast_ratio, sanitize_blueprint
 
@@ -67,3 +70,15 @@ def test_sanitize_blueprint_fixes_contrast_indices_and_monotony() -> None:
     assert sanitized.slides[1].layout_variant != sanitized.slides[0].layout_variant
     assert sanitized.feature_graphic.primary_screenshot_index == 1
     assert len(sanitized.aso_copy.short_description) <= 80
+
+
+def test_chip_icon_normalization_and_dfa_safe_schema() -> None:
+    chip = FloatingChip(text="Fast Sync", icon="invalid_icon_name")
+    assert chip.icon == "sparkles"
+    chip_valid = FloatingChip(text="Encrypted", icon="SHIELD")
+    assert chip_valid.icon == "shield"
+
+    schema_json = json.dumps(DeckBlueprintSchema.model_json_schema())
+    assert '"minItems"' not in schema_json
+    assert '"maxItems"' not in schema_json
+    assert '"minimum"' not in schema_json
