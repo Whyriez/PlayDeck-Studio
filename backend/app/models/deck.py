@@ -19,6 +19,7 @@ class Deck(Base):
     project_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
     )
+    name: Mapped[str] = mapped_column(String(120), default="", nullable=False)
     language: Mapped[str] = mapped_column(String(16), default="id", nullable=False)
     canvas_preset: Mapped[str] = mapped_column(String(32), default="phone_1080x1920", nullable=False)
     tone: Mapped[str] = mapped_column(String(40), default="clean_professional", nullable=False)

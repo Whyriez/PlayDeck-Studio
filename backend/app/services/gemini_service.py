@@ -16,6 +16,8 @@ from google.genai import types
 from app.models.deck import Deck, Slide
 from app.models.project import Project, Screenshot
 from app.schemas.ai import (
+    AIScreenBarDetection,
+    AIScreenBarListSchema,
     AISlideCopyAlternatives,
     AISlidePlan,
     AITranslatedDeckSchema,
@@ -68,12 +70,22 @@ STRICT DESIGN & COPYWRITING RULES:
 6. PRE-FRAMED SCREENSHOT DETECTION:
    - Inspect whether the uploaded images ALREADY include a phone/tablet hardware bezel, notch, or device mockup around the UI.
    - If the screenshots are already pre-framed inside a device mockup, set theme.device_frame = "none" so the canvas does NOT wrap a second bezel around them.
-   - Only choose 'minimal_bezel', 'pixel_modern', 'clay_light', 'clay_dark', or 'frameless_glass' when the screenshots are raw unframed rectangular UI captures.
+   - Only choose 'ios_titanium', 'ios_light', 'minimal_bezel', 'pixel_modern', 'clay_light', 'clay_dark', or 'frameless_glass' when the screenshots are raw unframed rectangular UI captures.
 
 7. VISUAL POLISH & FLOATING CALLOUT CHIPS (ESSENTIAL FOR PREMIUM PLAY STORE LOOK):
    - Set theme.decor_style to 'editorial_glow', 'architectural_rings', or 'bento_glass' matching the app's personality.
    - For EVERY slide (and feature_graphic), pick 1–2 impactful words verbatim from the headline as highlight_word so the renderer emphasizes it in accent_color.
-   - For EVERY slide, generate 2 crisp, tactile callout_chips (2–4 words each, max 24 chars, paired with a matching icon from: sparkles, shield, zap, check, star, trending, lock, bell, globe, layers, heart, clock) highlighting concrete details visible on that screen (e.g. "Enkripsi End-to-End", "Sync Real-Time", "Tanpa Iklan")."""
+   - For EVERY slide, generate 2 crisp, tactile callout_chips (2–4 words each, max 24 chars, paired with a matching icon from: sparkles, shield, zap, check, star, trending, lock, bell, globe, layers, heart, clock) highlighting concrete details visible on that screen (e.g. "Enkripsi End-to-End", "Sync Real-Time", "Tanpa Iklan").
+
+8. SCREENSHOT OS BAR DETECTION (CRITICAL FOR SMART FRAME FIT):
+   - For EVERY screenshot index (0..N-1), emit one entry in `screen_bars` so the canvas renderer can cleanly adapt raw captures (e.g., Android screenshot into an iOS frame) without overlapping or cropping the app's own UI:
+     * `has_top_status_bar`: true ONLY if an OS status bar (clock, Wi-Fi, battery, notification icons) sits at the very top edge.
+     * `top_crop_pct`: percentage of total image height occupied by that top OS status bar ONLY (typically 3.0 to 5.0; 0.0 if none or pre-framed). NEVER include the app's own Action Bar / AppBar / logo / back arrow in top_crop_pct!
+     * `has_bottom_nav_bar`: true ONLY if an Android OS system bar (back/home/recents buttons or gesture pill) sits at the very bottom edge.
+     * `bottom_crop_pct`: percentage of height occupied by that OS bottom bar ONLY (typically 2.5 to 5.2; 0.0 if none). NEVER crop the app's own bottom navigation tabs or primary CTA buttons!
+     * `action_bar_crop_pct`: percentage from top edge (`y=0`) down to the bottom of the app's top Action Bar / AppBar (including the status bar above it, typically 9.5 to 12.8; 0.0 if there is no standard top AppBar header).
+     * `action_bar_title`: exact visible title text inside that top Action Bar (e.g. "Secrely", "Inbox", "Settings", max 32 chars; "" if none).
+     * `action_bar_has_back`: true if a left back arrow / close icon is visible in that Action Bar."""
 
 ROTATION_LAYOUTS: list[LayoutVariant] = [
     "hero_center",
@@ -219,6 +231,31 @@ def sanitize_blueprint(blueprint: DeckBlueprintSchema, num_screenshots: int) -> 
 
     # 4. ASO short_description <= 80 chars
     blueprint.aso_copy.short_description = truncate_word_boundary(blueprint.aso_copy.short_description, 80)
+
+    # 5. Clamp OS bar crop percentages to safe boundaries (never allow cropping app content)
+    sanitized_bars: list[AIScreenBarDetection] = []
+    seen_bar_indices: set[int] = set()
+    for bar in blueprint.screen_bars:
+        idx = max(0, min(bar.screenshot_index, max_idx))
+        if idx in seen_bar_indices:
+            continue
+        seen_bar_indices.add(idx)
+        top_pct = max(0.0, min(7.5, float(bar.top_crop_pct))) if bar.has_top_status_bar else 0.0
+        bot_pct = max(0.0, min(7.5, float(bar.bottom_crop_pct))) if bar.has_bottom_nav_bar else 0.0
+        action_pct = max(0.0, min(16.0, float(bar.action_bar_crop_pct)))
+        sanitized_bars.append(
+            AIScreenBarDetection(
+                screenshot_index=idx,
+                has_top_status_bar=top_pct > 0.2,
+                top_crop_pct=round(top_pct, 2),
+                has_bottom_nav_bar=bot_pct > 0.2,
+                bottom_crop_pct=round(bot_pct, 2),
+                action_bar_crop_pct=round(action_pct, 2),
+                action_bar_title=truncate_word_boundary(bar.action_bar_title or "", 32),
+                action_bar_has_back=bool(bar.action_bar_has_back),
+            )
+        )
+    blueprint.screen_bars = sanitized_bars
 
     return blueprint
 
@@ -545,3 +582,65 @@ async def translate_deck_copy(
         translated.aso_copy.short_description, 80
     )
     return translated
+
+
+async def calibrate_screenshot_bars(
+    *,
+    api_keys: list[str] | str | None = None,
+    api_key: str | None = None,
+    model_name: str,
+    screenshots: Iterable[Screenshot],
+) -> list[AIScreenBarDetection]:
+    """Use Gemini Vision to precisely measure top OS status bar & bottom OS nav bar crop percentages."""
+    shots = list(screenshots)
+    if not shots:
+        return []
+
+    parts: list[object] = [
+        "Inspect each mobile screenshot and output OS bar & Action Bar boundaries (`screen_bars`) for every index 0..N-1. "
+        "ONLY measure the OS system status bar (clock/signal/battery/notifications at top edge) for top_crop_pct and "
+        "Android OS system navigation bar (back/home/recents or bottom gesture bar) for bottom_crop_pct. "
+        "Also measure action_bar_crop_pct (total % from y=0 down to the bottom edge of the top AppBar/Action Bar header, ~9.5 to 12.8% or 0.0 if none), "
+        "action_bar_title (exact header title text), and action_bar_has_back (true if back arrow exists). "
+        "Typical Android top status bar is 3.2 to 4.8%; bottom OS nav bar is 2.5 to 5.0%. Use 0.0 if none or pre-framed."
+    ]
+    for idx, shot in enumerate(shots):
+        parts.append(f"[Screenshot Index {idx} | Resolution: {shot.width}x{shot.height}]")
+        jpeg_bytes = downscale_for_vision(shot.file_path, max_height=1024, quality=82)
+        parts.append(types.Part.from_bytes(data=jpeg_bytes, mime_type="image/jpeg"))
+
+    raw_json = await _call_gemini_structured(
+        api_keys=_normalize_keys(api_keys, api_key),
+        model_name=model_name,
+        system_instruction=(
+            "You are a pixel-accurate mobile UI Vision analyzer. Return ONLY valid JSON matching AIScreenBarListSchema."
+        ),
+        contents=parts,
+        response_schema=AIScreenBarListSchema,
+        temperature=0.2,
+    )
+    parsed = AIScreenBarListSchema.model_validate_json(raw_json)
+    results: list[AIScreenBarDetection] = []
+    max_idx = len(shots) - 1
+    seen: set[int] = set()
+    for item in parsed.screen_bars:
+        idx = max(0, min(item.screenshot_index, max_idx))
+        if idx in seen:
+            continue
+        seen.add(idx)
+        top_pct = max(0.0, min(7.5, float(item.top_crop_pct))) if item.has_top_status_bar else 0.0
+        bot_pct = max(0.0, min(7.5, float(item.bottom_crop_pct))) if item.has_bottom_nav_bar else 0.0
+        action_pct = max(0.0, min(16.0, float(item.action_bar_crop_pct)))
+        results.append(
+            AIScreenBarDetection(
+                screenshot_index=idx,
+                has_top_status_bar=top_pct > 0.2,
+                top_crop_pct=round(top_pct, 2),
+                has_bottom_nav_bar=bot_pct > 0.2,
+                bottom_crop_pct=round(bot_pct, 2),
+                action_bar_crop_pct=round(action_pct, 2),
+                action_bar_title=truncate_word_boundary(item.action_bar_title or "", 32),
+                action_bar_has_back=bool(item.action_bar_has_back),
+            )
+        )
+    return results

@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 260" fill="none">
+  <rect width="1200" height="260" rx="16" fill="#F8F8F7"/>
+  <rect x="1" y="1" width="1198" height="258" rx="15" stroke="#E5E5E2" stroke-width="2"/>
+
+  <!-- Step 1 -->
+  <rect x="28" y="34" width="252" height="192" rx="12" fill="#FFFFFF" stroke="#E5E5E2" stroke-width="1.5"/>
+  <rect x="46" y="52" width="38" height="20" rx="5" fill="#F2F2F0"/>
+  <text x="56" y="66" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="700" fill="#141413">01</text>
+  <text x="46" y="98" font-family="Inter, sans-serif" font-size="15" font-weight="700" fill="#141413">Raw Screenshots</text>
+  <text x="46" y="120" font-family="Inter, sans-serif" font-size="12" fill="#5C5C57">Drag, drop, or paste 2–8 raw</text>
+  <text x="46" y="137" font-family="Inter, sans-serif" font-size="12" fill="#5C5C57">Android / iOS app captures.</text>
+  <rect x="46" y="164" width="216" height="42" rx="8" fill="#F8F8F7" stroke="#E5E5E2"/>
+  <text x="58" y="189" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#5C5C57">Local Disk · S3 / R2 / MinIO</text>
+
+  <path d="M290 130H314M314 130L307 123M314 130L307 137" stroke="#141413" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Step 2 -->
+  <rect x="324" y="34" width="252" height="192" rx="12" fill="#FFFFFF" stroke="#E5E5E2" stroke-width="1.5"/>
+  <rect x="342" y="52" width="38" height="20" rx="5" fill="#FEF2F2"/>
+  <text x="352" y="66" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="700" fill="#DC2626">02</text>
+  <text x="342" y="98" font-family="Inter, sans-serif" font-size="15" font-weight="700" fill="#141413">Gemini Vision &amp; Fit</text>
+  <text x="342" y="120" font-family="Inter, sans-serif" font-size="12" fill="#5C5C57">Holistic ASO story arc, palette,</text>
+  <text x="342" y="137" font-family="Inter, sans-serif" font-size="12" fill="#5C5C57">and Smart OS Bar calibration.</text>
+  <rect x="342" y="164" width="216" height="42" rx="8" fill="#F8F8F7" stroke="#E5E5E2"/>
+  <text x="354" y="189" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#5C5C57">Multi-Key Rotation + SSE</text>
+
+  <path d="M586 130H610M610 130L603 123M610 130L603 137" stroke="#141413" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Step 3 -->
+  <rect x="620" y="34" width="252" height="192" rx="12" fill="#FFFFFF" stroke="#E5E5E2" stroke-width="1.5"/>
+  <rect x="638" y="52" width="38" height="20" rx="5" fill="#F2F2F0"/>
+  <text x="648" y="66" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="700" fill="#141413">03</text>
+  <text x="638" y="98" font-family="Inter, sans-serif" font-size="15" font-weight="700" fill="#141413">Deterministic Studio</text>
+  <text x="638" y="120" font-family="Inter, sans-serif" font-size="12" fill="#5C5C57">Edit inline copy, swap frames,</text>
+  <text x="638" y="137" font-family="Inter, sans-serif" font-size="12" fill="#5C5C57">translate ID/EN, preview store.</text>
+  <rect x="638" y="164" width="216" height="42" rx="8" fill="#F8F8F7" stroke="#E5E5E2"/>
+  <text x="650" y="189" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#5C5C57">1080×1920 · 1024×500 Banner</text>
+
+  <path d="M882 130H906M906 130L899 123M906 130L899 137" stroke="#141413" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Step 4 -->
+  <rect x="916" y="34" width="256" height="192" rx="12" fill="#141413"/>
+  <rect x="934" y="52" width="38" height="20" rx="5" fill="#232321"/>
+  <text x="944" y="66" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="700" fill="#EF4444">04</text>
+  <text x="934" y="98" font-family="Inter, sans-serif" font-size="15" font-weight="700" fill="#FFFFFF">Store-Ready Export</text>
+  <text x="934" y="120" font-family="Inter, sans-serif" font-size="12" fill="#A3A39D">Pixel-exact PNGs, ASO copy ZIP,</text>
+  <text x="934" y="137" font-family="Inter, sans-serif" font-size="12" fill="#A3A39D">transparent mockups &amp; 512px icon.</text>
+  <rect x="934" y="164" width="220" height="42" rx="8" fill="#232321" stroke="#3A3A36"/>
+  <text x="946" y="189" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#F5F5F3">PNG · ZIP · Transparent Cutout</text>
+</svg>

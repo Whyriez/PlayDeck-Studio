@@ -2,6 +2,7 @@ import {
   ArrowLeft,
   Download,
   Images,
+  KeyRound,
   Languages,
   Loader2,
   Moon,
@@ -14,6 +15,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { reDetectBackend } from '../api/backendConfig';
 import { api } from '../api/client';
+import { AccountSecurityModal } from '../components/auth/AccountSecurityModal';
+import { useAuth } from '../components/auth/AuthContext';
 import { ExportModal } from '../components/export/ExportModal';
 import { TranslateModal } from '../components/export/TranslateModal';
 import { BackendConnectionModal } from '../components/settings/BackendConnectionModal';
@@ -23,7 +26,7 @@ import { ScreenshotsDrawer } from '../components/studio/ScreenshotsDrawer';
 import { SlideFilmstrip } from '../components/studio/SlideFilmstrip';
 import { StageViewport } from '../components/studio/StageViewport';
 import { useStudioStore } from '../store/useStudioStore';
-import type { StudioViewMode } from '../types/studio';
+import { formatDeckLabel, type StudioViewMode } from '../types/studio';
 
 export function StudioPage() {
   const { projectId } = useParams<{ projectId: string }>();
@@ -43,6 +46,8 @@ export function StudioPage() {
   const setViewMode = useStudioStore((s) => s.setViewMode);
   const toggleStudioTheme = useStudioStore((s) => s.toggleStudioTheme);
   const updateProjectMeta = useStudioStore((s) => s.updateProjectMeta);
+  const renameDeck = useStudioStore((s) => s.renameDeck);
+  const deleteDeck = useStudioStore((s) => s.deleteDeck);
   const undo = useStudioStore((s) => s.undo);
   const redo = useStudioStore((s) => s.redo);
 
@@ -51,9 +56,15 @@ export function StudioPage() {
   const [screenshotsOpen, setScreenshotsOpen] = useState(false);
   const [translateOpen, setTranslateOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
   const [backendModalOpen, setBackendModalOpen] = useState(false);
+  const auth = useAuth();
   const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState('');
+  const [renamingDeckId, setRenamingDeckId] = useState<string | null>(null);
+  const [deckNameDraft, setDeckNameDraft] = useState('');
+  const [deleteDeckTarget, setDeleteDeckTarget] = useState<{ id: string; label: string } | null>(null);
+  const [deletingDeck, setDeletingDeck] = useState(false);
 
   const loadProject = useCallback(async () => {
     if (!projectId) return;
@@ -156,6 +167,8 @@ export function StudioPage() {
 
   const activeDeck = project.decks.find((d) => d.id === activeDeckId) ?? project.decks[0];
   if (!activeDeck) return null;
+  const activeDeckIndex = project.decks.findIndex((d) => d.id === activeDeck.id);
+  const activeDeckLabel = formatDeckLabel(activeDeck, Math.max(0, activeDeckIndex));
 
   return (
     <div className="h-screen w-screen overflow-hidden flex flex-col" style={{ backgroundColor: 'var(--bg-app)' }}>
@@ -164,8 +177,8 @@ export function StudioPage() {
         className="h-[52px] shrink-0 border-b px-4 flex items-center justify-between gap-3"
         style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
       >
-        {/* Left: Back, Project Name, Language Deck Pills */}
-        <div className="flex items-center gap-2.5 min-w-0">
+        {/* Left: Back, Editorial Breadcrumb (Project / Active Deck) */}
+        <div className="flex items-center gap-2 min-w-0">
           <button
             type="button"
             onClick={() => navigate('/')}
@@ -194,7 +207,7 @@ export function StudioPage() {
                   setEditingName(false);
                 }
               }}
-              className="h-7 px-2 rounded border text-[13px] font-semibold outline-none w-40"
+              className="h-7 px-2 rounded border text-[13px] font-semibold outline-none w-36"
               style={{
                 borderColor: 'var(--accent-focus)',
                 backgroundColor: 'var(--bg-app)',
@@ -208,43 +221,85 @@ export function StudioPage() {
                 setNameDraft(project.name);
                 setEditingName(true);
               }}
-              className="text-[14px] font-semibold truncate max-w-[160px] cursor-text text-left"
+              className="text-[14px] font-semibold truncate max-w-[150px] cursor-text text-left"
               title="Click to rename project"
             >
               {project.name}
             </button>
           )}
 
-          <div className="flex items-center gap-1 pl-1">
-            {project.decks.map((d) => {
-              const active = d.id === activeDeck.id;
-              return (
-                <button
-                  key={d.id}
-                  type="button"
-                  onClick={() => setActiveDeckId(d.id)}
-                  className="h-6 px-2 rounded-[5px] font-mono-tech text-[11px] uppercase border cursor-pointer"
-                  style={{
-                    borderColor: active ? 'var(--accent-focus)' : 'var(--border-subtle)',
-                    backgroundColor: active ? 'var(--accent-focus-soft)' : 'transparent',
-                    color: active ? 'var(--accent-focus)' : 'var(--text-secondary)',
-                  }}
-                >
-                  {d.language}
-                </button>
-              );
-            })}
+          <span className="text-[13px] select-none shrink-0" style={{ color: 'var(--text-muted)' }}>
+            /
+          </span>
+
+          {renamingDeckId === activeDeck.id ? (
+            <input
+              autoFocus
+              value={deckNameDraft}
+              onChange={(e) => setDeckNameDraft(e.target.value)}
+              onBlur={() => {
+                setRenamingDeckId(null);
+                const nextName = deckNameDraft.trim();
+                if (nextName && nextName !== activeDeckLabel) {
+                  void renameDeck(activeDeck.id, nextName);
+                }
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+                if (e.key === 'Escape') {
+                  setRenamingDeckId(null);
+                  setDeckNameDraft(activeDeckLabel);
+                }
+              }}
+              className="h-7 px-2 rounded-[6px] border text-[12px] font-medium outline-none w-40 shrink-0"
+              style={{
+                borderColor: 'var(--accent-focus)',
+                backgroundColor: 'var(--bg-app)',
+                color: 'var(--text-primary)',
+              }}
+            />
+          ) : (
             <button
               type="button"
-              onClick={() => setTranslateOpen(true)}
-              className="h-6 px-2 rounded-[5px] border text-[11px] font-medium flex items-center gap-1 cursor-pointer"
-              style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
-              title="1-Click Bilingual Translate Clone"
+              onClick={() => {
+                setDeckNameDraft(activeDeckLabel);
+                setRenamingDeckId(activeDeck.id);
+              }}
+              title="Click to rename active deck"
+              className="h-7 px-2 rounded-[6px] border flex items-center gap-1.5 text-[12px] font-medium cursor-text shrink-0 max-w-[190px]"
+              style={{
+                borderColor: 'var(--border-subtle)',
+                backgroundColor: 'var(--bg-app)',
+                color: 'var(--text-primary)',
+              }}
             >
-              <Languages size={11} />
-              Translate
+              <span
+                className="w-1.5 h-1.5 rounded-full shrink-0"
+                style={{ backgroundColor: 'var(--accent-signal)' }}
+              />
+              <span className="truncate">{activeDeckLabel}</span>
+              <span
+                className="font-mono-tech text-[10px] uppercase px-1 rounded-[3px] shrink-0"
+                style={{
+                  backgroundColor: 'var(--bg-surface-subtle)',
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                {activeDeck.language}
+              </span>
             </button>
-          </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setTranslateOpen(true)}
+            className="h-7 px-2 rounded-[6px] border text-[11px] font-medium flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
+            style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+            title="1-Click Bilingual Translate Clone"
+          >
+            <Languages size={11} />
+            <span className="hidden lg:inline">Translate</span>
+          </button>
         </div>
 
         {/* Center: View Mode Segmented Control */}
@@ -332,6 +387,18 @@ export function StudioPage() {
 
           <BackendStatusButton compact onConnected={() => void loadProject()} />
 
+          {auth && (
+            <button
+              type="button"
+              onClick={() => setAccountOpen(true)}
+              className="h-8 w-8 rounded-[6px] border flex items-center justify-center cursor-pointer"
+              style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+              title={`Account (${auth.user.username}) & Change Password`}
+            >
+              <KeyRound size={13} />
+            </button>
+          )}
+
           <button
             type="button"
             onClick={toggleStudioTheme}
@@ -361,9 +428,16 @@ export function StudioPage() {
       <div className="flex-1 flex min-h-0 overflow-hidden">
         <SlideFilmstrip
           deck={activeDeck}
+          decks={project.decks}
+          activeDeckId={activeDeck.id}
           appName={project.name}
           screenshots={project.screenshots}
           generatedAssets={project.generated_assets}
+          onSelectDeck={setActiveDeckId}
+          onRenameDeck={(id, name) => void renameDeck(id, name)}
+          onRequestDeleteDeck={setDeleteDeckTarget}
+          onOpenTranslate={() => setTranslateOpen(true)}
+          onNewDeckVariant={() => navigate(`/projects/${project.id}/intake`)}
         />
 
         <StageViewport
@@ -384,12 +458,65 @@ export function StudioPage() {
 
       <ScreenshotsDrawer open={screenshotsOpen} onClose={() => setScreenshotsOpen(false)} />
       <TranslateModal open={translateOpen} deck={activeDeck} onClose={() => setTranslateOpen(false)} />
+      <AccountSecurityModal open={accountOpen} onClose={() => setAccountOpen(false)} />
       <ExportModal
         open={exportOpen}
         project={project}
         deck={activeDeck}
         onClose={() => setExportOpen(false)}
       />
+
+      {deleteDeckTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4">
+          <div
+            className="w-full max-w-sm rounded-[14px] border p-5 space-y-4"
+            style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
+          >
+            <div>
+              <h3 className="text-[15px] font-semibold">Delete &ldquo;{deleteDeckTarget.label}&rdquo;?</h3>
+              <p className="text-[13px] mt-1" style={{ color: 'var(--text-secondary)' }}>
+                This deletes this deck variant and its slides. Your uploaded screenshots remain safely stored in the project.
+              </p>
+              {project.decks.length === 1 && (
+                <p className="text-[12px] mt-1.5" style={{ color: 'var(--status-warning)' }}>
+                  This is the last deck in this project — you will return to Deck Setup afterwards.
+                </p>
+              )}
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={deletingDeck}
+                onClick={() => setDeleteDeckTarget(null)}
+                className="h-8 px-3 rounded-[6px] border text-[13px] cursor-pointer"
+                style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingDeck}
+                onClick={async () => {
+                  setDeletingDeck(true);
+                  try {
+                    const remainingCount = await deleteDeck(deleteDeckTarget.id);
+                    setDeleteDeckTarget(null);
+                    if (remainingCount === 0) {
+                      navigate(`/projects/${project.id}/intake`, { replace: true });
+                    }
+                  } finally {
+                    setDeletingDeck(false);
+                  }
+                }}
+                className="h-8 px-3 rounded-[6px] text-[13px] font-medium text-white cursor-pointer disabled:opacity-50"
+                style={{ backgroundColor: 'var(--status-danger)' }}
+              >
+                {deletingDeck ? 'Deleting...' : 'Delete Deck'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

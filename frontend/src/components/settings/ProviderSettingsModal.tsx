@@ -1,4 +1,4 @@
-import { CheckCircle2, Eye, EyeOff, HardDriveUpload, Loader2, RotateCcw, X, XCircle } from 'lucide-react';
+import { CheckCircle2, Cloud, Eye, EyeOff, HardDrive, HardDriveUpload, Loader2, RotateCcw, X, XCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api } from '../../api/client';
 import type {
@@ -20,6 +20,7 @@ export function ProviderSettingsModal({ open, onClose }: ProviderSettingsModalPr
   const [geminiModel, setGeminiModel] = useState('gemini-2.5-flash');
   const [cfAccountId, setCfAccountId] = useState('');
   const [cfApiToken, setCfApiToken] = useState('');
+  const [storageMode, setStorageMode] = useState<'local' | 's3'>('local');
   const [s3Endpoint, setS3Endpoint] = useState('');
   const [s3Bucket, setS3Bucket] = useState('');
   const [s3Region, setS3Region] = useState('us-east-1');
@@ -37,6 +38,7 @@ export function ProviderSettingsModal({ open, onClose }: ProviderSettingsModalPr
   const applyResponseState = (res: ProvidersResponse) => {
     setStatus(res);
     setGeminiModel(res.gemini.model || 'gemini-2.5-flash');
+    setStorageMode(res.s3.mode || (res.s3.configured ? 's3' : 'local'));
     setS3Endpoint(res.s3.endpoint || '');
     setS3Bucket(res.s3.bucket || '');
     setS3Region(res.s3.region || 'us-east-1');
@@ -63,6 +65,7 @@ export function ProviderSettingsModal({ open, onClose }: ProviderSettingsModalPr
     try {
       const payload: ProvidersUpdatePayload = {
         gemini_model: geminiModel,
+        storage_mode: storageMode,
         aws_endpoint: s3Endpoint.trim(),
         aws_bucket: s3Bucket.trim(),
         aws_default_region: s3Region.trim() || 'us-east-1',
@@ -82,7 +85,7 @@ export function ProviderSettingsModal({ open, onClose }: ProviderSettingsModalPr
       setCfApiToken('');
       setS3AccessKeyId('');
       setS3SecretAccessKey('');
-      setMessage('Provider & S3 settings saved to local database.');
+      setMessage('Provider & storage settings saved to local database.');
     } catch (err) {
       setMessage(err instanceof Error ? err.message : 'Failed to save settings');
     } finally {
@@ -370,10 +373,10 @@ export function ProviderSettingsModal({ open, onClose }: ProviderSettingsModalPr
             </div>
           </section>
 
-          {/* S3 Object Storage (Qinpanel / S3-Compatible) */}
-          <section className="space-y-2.5 p-3.5 rounded-[10px] border" style={{ borderColor: 'var(--border-subtle)' }}>
+          {/* Asset Storage Backend (Local Disk vs S3-Compatible) */}
+          <section className="space-y-3 p-3.5 rounded-[10px] border" style={{ borderColor: 'var(--border-subtle)' }}>
             <div className="flex items-center justify-between gap-2 flex-wrap">
-              <span className="text-[13px] font-semibold">3. S3 Object Storage (Qinpanel / Path-Style S3)</span>
+              <span className="text-[13px] font-semibold">3. Asset Storage Backend</span>
               <div className="flex items-center gap-1.5">
                 {status?.s3.source === 'db' && (
                   <button
@@ -382,153 +385,216 @@ export function ProviderSettingsModal({ open, onClose }: ProviderSettingsModalPr
                     disabled={saving}
                     className="h-6 px-2 rounded-[4px] border text-[11px] flex items-center gap-1 cursor-pointer"
                     style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
-                    title="Clear DB S3 override and use .env"
+                    title="Clear DB storage override and use .env"
                   >
                     <RotateCcw size={10} />
                     Use .env
                   </button>
                 )}
-                {status &&
-                  renderBadge(
-                    status.s3.configured,
-                    status.s3.source,
-                    status.s3.configured
-                      ? `${status.s3.bucket}${status.s3.key_prefix ? `/${status.s3.key_prefix}` : ''}`
-                      : ''
-                  )}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <input
-                type="text"
-                value={s3Endpoint}
-                onChange={(e) => setS3Endpoint(e.target.value)}
-                placeholder="https://storage-qin.limapp.my.id"
-                className="h-9 px-3 rounded-[6px] border text-[12px] font-mono-tech outline-none"
-                style={{
-                  borderColor: 'var(--border-strong)',
-                  backgroundColor: 'var(--bg-app)',
-                  color: 'var(--text-primary)',
-                }}
-              />
-              <input
-                type="text"
-                value={s3Prefix}
-                onChange={(e) => setS3Prefix(e.target.value)}
-                placeholder="Scope / Key Prefix (e.g. playdeck.limapp.my.id)"
-                className="h-9 px-3 rounded-[6px] border text-[12px] font-mono-tech outline-none"
-                style={{
-                  borderColor: 'var(--border-strong)',
-                  backgroundColor: 'var(--bg-app)',
-                  color: 'var(--text-primary)',
-                }}
-              />
-              <input
-                type="text"
-                value={s3Bucket}
-                onChange={(e) => setS3Bucket(e.target.value)}
-                placeholder="Bucket (e.g. media)"
-                className="h-9 px-3 rounded-[6px] border text-[12px] font-mono-tech outline-none"
-                style={{
-                  borderColor: 'var(--border-strong)',
-                  backgroundColor: 'var(--bg-app)',
-                  color: 'var(--text-primary)',
-                }}
-              />
-              <input
-                type="text"
-                value={s3Region}
-                onChange={(e) => setS3Region(e.target.value)}
-                placeholder="Region (e.g. us-east-1)"
-                className="h-9 px-3 rounded-[6px] border text-[12px] font-mono-tech outline-none"
-                style={{
-                  borderColor: 'var(--border-strong)',
-                  backgroundColor: 'var(--bg-app)',
-                  color: 'var(--text-primary)',
-                }}
-              />
-              <input
-                type="text"
-                value={s3AccessKeyId}
-                onChange={(e) => setS3AccessKeyId(e.target.value)}
-                placeholder={
-                  status?.s3.masked_access_key
-                    ? `Access Key (${status.s3.masked_access_key} — leave blank to keep)`
-                    : 'AWS_ACCESS_KEY_ID'
-                }
-                className="h-9 px-3 rounded-[6px] border text-[12px] font-mono-tech outline-none"
-                style={{
-                  borderColor: 'var(--border-strong)',
-                  backgroundColor: 'var(--bg-app)',
-                  color: 'var(--text-primary)',
-                }}
-              />
-              <input
-                type="password"
-                value={s3SecretAccessKey}
-                onChange={(e) => setS3SecretAccessKey(e.target.value)}
-                placeholder={status?.s3.configured ? 'Secret Key (leave blank to keep)' : 'AWS_SECRET_ACCESS_KEY'}
-                className="h-9 px-3 rounded-[6px] border text-[12px] font-mono-tech outline-none"
-                style={{
-                  borderColor: 'var(--border-strong)',
-                  backgroundColor: 'var(--bg-app)',
-                  color: 'var(--text-primary)',
-                }}
-              />
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-              <label className="flex items-center gap-2 text-[12px] cursor-pointer" style={{ color: 'var(--text-secondary)' }}>
-                <input
-                  type="checkbox"
-                  checked={s3UsePathStyle}
-                  onChange={(e) => setS3UsePathStyle(e.target.checked)}
-                />
-                <span>Use Path-Style Endpoint (AWS_USE_PATH_STYLE_ENDPOINT)</span>
-              </label>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleSyncS3}
-                  disabled={syncingS3 || !status?.s3.configured}
-                  className="h-7 px-2.5 rounded-[6px] border text-[12px] font-medium cursor-pointer flex items-center gap-1.5 disabled:opacity-45"
-                  style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
-                  title="Upload existing local ./data/storage files into S3"
+                <span
+                  className="font-mono-tech text-[11px] px-2 py-0.5 rounded-[4px] border"
+                  style={{
+                    borderColor: 'var(--border-subtle)',
+                    backgroundColor: 'var(--bg-surface-subtle)',
+                    color: storageMode === 'local' || status?.s3.configured ? 'var(--status-success)' : 'var(--status-warning)',
+                  }}
                 >
-                  {syncingS3 ? <Loader2 size={12} className="animate-spin" /> : <HardDriveUpload size={12} />}
-                  Sync Local to S3
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleTest('s3')}
-                  disabled={testing === 's3'}
-                  className="h-7 px-2.5 rounded-[6px] border text-[12px] font-medium cursor-pointer flex items-center gap-1.5"
-                  style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
-                >
-                  {testing === 's3' && <Loader2 size={12} className="animate-spin" />}
-                  Test S3
-                </button>
-              </div>
-            </div>
-
-            {testResults.s3 && (
-              <div
-                className="text-[12px] flex items-center gap-1.5"
-                style={{ color: testResults.s3.ok ? 'var(--status-success)' : 'var(--status-danger)' }}
-              >
-                {testResults.s3.ok ? <CheckCircle2 size={13} /> : <XCircle size={13} />}
-                <span>
-                  {testResults.s3.message} ({testResults.s3.latency_ms}ms)
+                  {storageMode === 'local'
+                    ? 'LOCAL · ./data/storage'
+                    : status?.s3.configured
+                      ? `S3 · ${status.s3.bucket}${status.s3.key_prefix ? `/${status.s3.key_prefix}` : ''}`
+                      : 'S3 · Credentials Needed'}
                 </span>
               </div>
-            )}
-            {syncResult && (
-              <div className="text-[12px] flex items-center gap-1.5" style={{ color: 'var(--status-success)' }}>
-                <CheckCircle2 size={13} />
-                <span>{syncResult.message}</span>
-              </div>
+            </div>
+
+            {/* Storage Mode Switcher */}
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setStorageMode('local')}
+                className="p-2.5 rounded-[8px] border text-left flex items-start gap-2.5 cursor-pointer transition-colors"
+                style={{
+                  borderColor: storageMode === 'local' ? 'var(--accent-focus)' : 'var(--border-subtle)',
+                  backgroundColor: storageMode === 'local' ? 'var(--bg-surface-subtle)' : 'var(--bg-app)',
+                }}
+              >
+                <HardDrive size={15} className="mt-0.5 shrink-0" />
+                <div className="min-w-0">
+                  <div className="text-[12px] font-semibold flex items-center gap-1.5">
+                    <span>Local Disk</span>
+                    {storageMode === 'local' && (
+                      <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: 'var(--accent-signal)' }} />
+                    )}
+                  </div>
+                  <div className="text-[10.5px] leading-snug" style={{ color: 'var(--text-muted)' }}>
+                    Zero config · stores assets in ./data/storage
+                  </div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setStorageMode('s3')}
+                className="p-2.5 rounded-[8px] border text-left flex items-start gap-2.5 cursor-pointer transition-colors"
+                style={{
+                  borderColor: storageMode === 's3' ? 'var(--accent-focus)' : 'var(--border-subtle)',
+                  backgroundColor: storageMode === 's3' ? 'var(--bg-surface-subtle)' : 'var(--bg-app)',
+                }}
+              >
+                <Cloud size={15} className="mt-0.5 shrink-0" />
+                <div className="min-w-0">
+                  <div className="text-[12px] font-semibold flex items-center gap-1.5">
+                    <span>S3 Object Storage</span>
+                    {storageMode === 's3' && (
+                      <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: 'var(--accent-signal)' }} />
+                    )}
+                  </div>
+                  <div className="text-[10.5px] leading-snug" style={{ color: 'var(--text-muted)' }}>
+                    AWS S3, Cloudflare R2, MinIO, or Qinpanel
+                  </div>
+                </div>
+              </button>
+            </div>
+
+            {storageMode === 'local' ? (
+              <p className="text-[11.5px] rounded-[7px] border px-3 py-2" style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-app)', color: 'var(--text-secondary)' }}>
+                Screenshots and generated backdrops are saved strictly on local disk (<code className="font-mono-tech">./data/storage</code>). Switch to <strong>S3 Object Storage</strong> anytime to sync or offload media to S3.
+              </p>
+            ) : (
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <input
+                    type="text"
+                    value={s3Endpoint}
+                    onChange={(e) => setS3Endpoint(e.target.value)}
+                    placeholder="https://s3.example.com"
+                    className="h-9 px-3 rounded-[6px] border text-[12px] font-mono-tech outline-none"
+                    style={{
+                      borderColor: 'var(--border-strong)',
+                      backgroundColor: 'var(--bg-app)',
+                      color: 'var(--text-primary)',
+                    }}
+                  />
+                  <input
+                    type="text"
+                    value={s3Prefix}
+                    onChange={(e) => setS3Prefix(e.target.value)}
+                    placeholder="Scope / Key Prefix (optional)"
+                    className="h-9 px-3 rounded-[6px] border text-[12px] font-mono-tech outline-none"
+                    style={{
+                      borderColor: 'var(--border-strong)',
+                      backgroundColor: 'var(--bg-app)',
+                      color: 'var(--text-primary)',
+                    }}
+                  />
+                  <input
+                    type="text"
+                    value={s3Bucket}
+                    onChange={(e) => setS3Bucket(e.target.value)}
+                    placeholder="Bucket name"
+                    className="h-9 px-3 rounded-[6px] border text-[12px] font-mono-tech outline-none"
+                    style={{
+                      borderColor: 'var(--border-strong)',
+                      backgroundColor: 'var(--bg-app)',
+                      color: 'var(--text-primary)',
+                    }}
+                  />
+                  <input
+                    type="text"
+                    value={s3Region}
+                    onChange={(e) => setS3Region(e.target.value)}
+                    placeholder="Region (e.g. us-east-1)"
+                    className="h-9 px-3 rounded-[6px] border text-[12px] font-mono-tech outline-none"
+                    style={{
+                      borderColor: 'var(--border-strong)',
+                      backgroundColor: 'var(--bg-app)',
+                      color: 'var(--text-primary)',
+                    }}
+                  />
+                  <input
+                    type="text"
+                    value={s3AccessKeyId}
+                    onChange={(e) => setS3AccessKeyId(e.target.value)}
+                    placeholder={
+                      status?.s3.masked_access_key
+                        ? `Access Key (${status.s3.masked_access_key} — leave blank to keep)`
+                        : 'AWS_ACCESS_KEY_ID'
+                    }
+                    className="h-9 px-3 rounded-[6px] border text-[12px] font-mono-tech outline-none"
+                    style={{
+                      borderColor: 'var(--border-strong)',
+                      backgroundColor: 'var(--bg-app)',
+                      color: 'var(--text-primary)',
+                    }}
+                  />
+                  <input
+                    type="password"
+                    value={s3SecretAccessKey}
+                    onChange={(e) => setS3SecretAccessKey(e.target.value)}
+                    placeholder={status?.s3.configured ? 'Secret Key (leave blank to keep)' : 'AWS_SECRET_ACCESS_KEY'}
+                    className="h-9 px-3 rounded-[6px] border text-[12px] font-mono-tech outline-none"
+                    style={{
+                      borderColor: 'var(--border-strong)',
+                      backgroundColor: 'var(--bg-app)',
+                      color: 'var(--text-primary)',
+                    }}
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                  <label className="flex items-center gap-2 text-[12px] cursor-pointer" style={{ color: 'var(--text-secondary)' }}>
+                    <input
+                      type="checkbox"
+                      checked={s3UsePathStyle}
+                      onChange={(e) => setS3UsePathStyle(e.target.checked)}
+                    />
+                    <span>Use Path-Style Endpoint (AWS_USE_PATH_STYLE_ENDPOINT)</span>
+                  </label>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleSyncS3}
+                      disabled={syncingS3 || !status?.s3.configured}
+                      className="h-7 px-2.5 rounded-[6px] border text-[12px] font-medium cursor-pointer flex items-center gap-1.5 disabled:opacity-45"
+                      style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
+                      title="Upload existing local ./data/storage files into S3"
+                    >
+                      {syncingS3 ? <Loader2 size={12} className="animate-spin" /> : <HardDriveUpload size={12} />}
+                      Sync Local to S3
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleTest('s3')}
+                      disabled={testing === 's3'}
+                      className="h-7 px-2.5 rounded-[6px] border text-[12px] font-medium cursor-pointer flex items-center gap-1.5"
+                      style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
+                    >
+                      {testing === 's3' && <Loader2 size={12} className="animate-spin" />}
+                      Test S3
+                    </button>
+                  </div>
+                </div>
+
+                {testResults.s3 && (
+                  <div
+                    className="text-[12px] flex items-center gap-1.5"
+                    style={{ color: testResults.s3.ok ? 'var(--status-success)' : 'var(--status-danger)' }}
+                  >
+                    {testResults.s3.ok ? <CheckCircle2 size={13} /> : <XCircle size={13} />}
+                    <span>
+                      {testResults.s3.message} ({testResults.s3.latency_ms}ms)
+                    </span>
+                  </div>
+                )}
+                {syncResult && (
+                  <div className="text-[12px] flex items-center gap-1.5" style={{ color: 'var(--status-success)' }}>
+                    <CheckCircle2 size={13} />
+                    <span>{syncResult.message}</span>
+                  </div>
+                )}
+              </>
             )}
           </section>
 

@@ -16,17 +16,19 @@
   --text-secondary: #5C5C57;
   --text-muted: #8E8E87;
 
-  /* Accent */
+  /* Accent — Swiss Monochrome + Signal Vermilion */
   --accent-primary: #141413;
   --accent-primary-hover: #2C2C2A;
   --accent-primary-text: #FFFFFF;
-  --accent-focus: #0D9488;
-  --accent-focus-soft: #F0FDFA;
+  --accent-focus: #141413;
+  --accent-focus-soft: #EFEFEC;
+  --accent-signal: #DC2626;
+  --accent-signal-soft: #FEF2F2;
 
   /* Status */
   --status-success: #15803D;
   --status-warning: #B45309;
-  --status-danger: #B91C1C;
+  --status-danger: #DC2626;
 
   /* Radii */
   --radius-sm: 6px;
@@ -50,8 +52,10 @@
   --accent-primary: #F5F5F3;
   --accent-primary-hover: #E0E0DC;
   --accent-primary-text: #111110;
-  --accent-focus: #2DD4BF;
-  --accent-focus-soft: rgba(45, 212, 191, 0.12);
+  --accent-focus: #F5F5F3;
+  --accent-focus-soft: rgba(245, 245, 243, 0.09);
+  --accent-signal: #EF4444;
+  --accent-signal-soft: rgba(239, 68, 68, 0.14);
 
   --status-success: #4ADE80;
   --status-warning: #FBBF24;

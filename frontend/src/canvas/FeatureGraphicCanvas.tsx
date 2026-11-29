@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { FONT_PAIRINGS } from '../styles/fonts';
 import { hexToRgba, relativeLuminance } from '../utils/color';
 import { BackgroundLayer } from './BackgroundLayer';
-import { DeviceFrame } from './DeviceFrame';
+import { DeckThemeContext, DeviceFrame } from './DeviceFrame';
 import { CHIP_ICONS } from './FloatingChipsLayer';
 import { renderHighlightedText } from './layouts/SlideCopyBlock';
 import type {
@@ -87,7 +87,7 @@ export function FeatureGraphicCanvas({
             lineHeight: 1.08,
             letterSpacing: '-0.025em',
             textAlign: align,
-            outline: '2px solid var(--accent-focus)',
+            outline: '2px solid var(--accent-signal)',
             borderRadius: '6px',
           }}
         />
@@ -125,7 +125,7 @@ export function FeatureGraphicCanvas({
             fontSize: '21px',
             lineHeight: 1.35,
             textAlign: align,
-            outline: '2px solid var(--accent-focus)',
+            outline: '2px solid var(--accent-signal)',
             borderRadius: '6px',
           }}
         />
@@ -176,14 +176,15 @@ export function FeatureGraphicCanvas({
   );
 
   return (
-    <div
-      className="relative overflow-hidden select-none"
-      style={{
-        width: '1024px',
-        height: '500px',
-        backgroundColor: theme.bg_primary,
-      }}
-    >
+    <DeckThemeContext.Provider value={theme}>
+      <div
+        className="relative overflow-hidden select-none"
+        style={{
+          width: '1024px',
+          height: '500px',
+          backgroundColor: theme.bg_primary,
+        }}
+      >
       <BackgroundLayer
         theme={theme}
         mode={bgMode}
@@ -294,6 +295,7 @@ export function FeatureGraphicCanvas({
           </div>
         </div>
       )}
-    </div>
+      </div>
+    </DeckThemeContext.Provider>
   );
 }

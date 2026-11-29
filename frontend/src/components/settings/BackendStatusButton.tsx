@@ -15,7 +15,7 @@ export function BackendStatusButton({ onConnected, compact = false }: BackendSta
     conn.status === 'connected'
       ? 'var(--status-success)'
       : conn.status === 'detecting'
-        ? 'var(--accent-focus)'
+        ? 'var(--status-warning)'
         : 'var(--status-danger)';
 
   return (

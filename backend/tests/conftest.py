@@ -18,8 +18,9 @@ def make_png_bytes(width: int = 108, height: int = 192, color: tuple[int, int, i
 
 
 @pytest.fixture()
-def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
+def unauth_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
     monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("STORAGE_MODE", "auto")
     monkeypatch.setenv("GEMINI_API_KEY", "")
     monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "")
     monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "")
@@ -53,3 +54,15 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
         yield test_client
 
     config.get_settings.cache_clear()
+
+
+@pytest.fixture()
+def client(unauth_client: TestClient) -> TestClient:
+    resp = unauth_client.post(
+        "/api/auth/setup",
+        json={"username": "testadmin", "password": "testpass1234"},
+    )
+    assert resp.status_code == 201
+    token = resp.json()["token"]
+    unauth_client.headers["Authorization"] = f"Bearer {token}"
+    return unauth_client

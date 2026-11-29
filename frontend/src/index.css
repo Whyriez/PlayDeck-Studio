@@ -18,6 +18,12 @@ body,
   -moz-osx-font-smoothing: grayscale;
 }
 
+input[type="checkbox"],
+input[type="radio"],
+input[type="range"] {
+  accent-color: var(--accent-primary);
+}
+
 .font-mono-tech {
   font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   font-variant-numeric: tabular-nums;

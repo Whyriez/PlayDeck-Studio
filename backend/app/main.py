@@ -16,8 +16,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.database import AsyncSessionLocal, get_db, init_db
-from app.routers import assets, backgrounds, decks, projects, settings as settings_router
+from app.routers import assets, auth, backgrounds, decks, projects, settings as settings_router
 from app.schemas.settings import HealthResponse
+from app.services.auth_service import require_current_user
 from app.services.settings_service import warm_db_settings_cache
 
 APP_VERSION = "1.0.0"
@@ -101,11 +102,12 @@ def create_app() -> FastAPI:
         await db.execute(text("SELECT 1"))
         return HealthResponse(status="ok", db="ok", version=APP_VERSION)
 
-    app.include_router(projects.router)
-    app.include_router(decks.router)
-    app.include_router(backgrounds.router)
+    app.include_router(auth.router)
     app.include_router(assets.router)
-    app.include_router(settings_router.router)
+    app.include_router(projects.router, dependencies=[Depends(require_current_user)])
+    app.include_router(decks.router, dependencies=[Depends(require_current_user)])
+    app.include_router(backgrounds.router, dependencies=[Depends(require_current_user)])
+    app.include_router(settings_router.router, dependencies=[Depends(require_current_user)])
 
     # Native production SPA serving (without Docker): serves frontend/dist if built
     dist_dir = cfg.resolved_frontend_dist_dir

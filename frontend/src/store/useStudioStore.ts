@@ -39,6 +39,8 @@ interface StudioState {
   toggleSafeZones: () => void;
 
   updateProjectMeta: (name: string) => Promise<void>;
+  renameDeck: (deckId: string, name: string) => Promise<void>;
+  deleteDeck: (deckId: string) => Promise<number>;
   updateActiveDeck: (
     updater: (deck: Deck) => Deck,
     options?: { pushHistory?: boolean; persist?: boolean }
@@ -55,6 +57,7 @@ interface StudioState {
   addTranslatedDeck: (deck: Deck) => void;
   applyReplacedScreenshot: (screenshot: Screenshot, palette: string[]) => void;
   addUploadedScreenshots: (screenshots: Screenshot[], palette: string[]) => void;
+  updateScreenshotsMetadata: (screenshots: Screenshot[]) => void;
   removeScreenshotFromProject: (screenshotId: string, palette: string[]) => void;
   addGeneratedAsset: (asset: GeneratedAsset) => void;
   replaceSlideFromServer: (slide: Slide) => void;
@@ -109,6 +112,7 @@ export const useStudioStore = create<StudioState>((set, get) => {
     const timer = window.setTimeout(async () => {
       try {
         await api.updateDeck(deck.id, {
+          name: deck.name,
           language: deck.language,
           canvas_preset: deck.canvas_preset,
           tone: deck.tone,
@@ -207,6 +211,69 @@ export const useStudioStore = create<StudioState>((set, get) => {
       set((state) => ({
         project: state.project ? { ...state.project, name: updated.name, slug: updated.slug } : null,
       }));
+    },
+
+    renameDeck: async (deckId, name) => {
+      const cleaned = name.trim();
+      set((state) => {
+        if (!state.project) return {};
+        return {
+          project: {
+            ...state.project,
+            decks: state.project.decks.map((d) => (d.id === deckId ? { ...d, name: cleaned } : d)),
+          },
+          saveStatus: 'saving',
+        };
+      });
+      try {
+        const updated = await api.updateDeck(deckId, { name: cleaned });
+        set((state) => {
+          if (!state.project) return { saveStatus: 'saved' };
+          return {
+            project: {
+              ...state.project,
+              decks: state.project.decks.map((d) => (d.id === deckId ? { ...d, name: updated.name } : d)),
+            },
+            saveStatus: 'saved',
+          };
+        });
+      } catch (err) {
+        set({ saveStatus: 'error' });
+        throw err;
+      }
+    },
+
+    deleteDeck: async (deckId) => {
+      const pendingTimer = deckSaveTimers.get(deckId);
+      if (pendingTimer) {
+        window.clearTimeout(pendingTimer);
+        deckSaveTimers.delete(deckId);
+      }
+      await api.deleteDeck(deckId);
+      let remainingCount = 0;
+      set((state) => {
+        if (!state.project) return {};
+        const remaining = state.project.decks.filter((d) => d.id !== deckId);
+        remainingCount = remaining.length;
+        const switchedActive =
+          state.activeDeckId === deckId
+            ? remaining[remaining.length - 1]?.id ?? null
+            : state.activeDeckId;
+        const nextDeck = remaining.find((d) => d.id === switchedActive) ?? null;
+        const nextTarget =
+          state.activeDeckId === deckId
+            ? nextDeck?.slides[0]?.id ?? (nextDeck?.feature_graphic.enabled ? 'feature_graphic' : null)
+            : state.selectedTarget;
+        return {
+          project: { ...state.project, decks: remaining },
+          activeDeckId: switchedActive,
+          selectedTarget: nextTarget,
+          past: [],
+          future: [],
+          saveStatus: 'idle',
+        };
+      });
+      return remainingCount;
     },
 
     updateActiveDeck: (updater, options) => {
@@ -369,6 +436,18 @@ export const useStudioStore = create<StudioState>((set, get) => {
             ...state.project,
             extracted_palette: palette,
             screenshots: [...state.project.screenshots, ...screenshots],
+          },
+        };
+      }),
+
+    updateScreenshotsMetadata: (screenshots) =>
+      set((state) => {
+        if (!state.project) return {};
+        const byId = new Map(screenshots.map((s) => [s.id, s]));
+        return {
+          project: {
+            ...state.project,
+            screenshots: state.project.screenshots.map((s) => byId.get(s.id) ?? s),
           },
         };
       }),

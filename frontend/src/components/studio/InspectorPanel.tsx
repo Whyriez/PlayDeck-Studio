@@ -30,13 +30,16 @@ import {
   type Screenshot,
   type Slide,
   type SlideCopyOption,
+  type StatusBarStyle,
 } from '../../types/studio';
 import { contrastRatio, relativeLuminance, wcagBadge } from '../../utils/color';
 
 type InspectorTab = 'layout' | 'content' | 'style' | 'backdrop';
 
 const DEVICE_FRAMES: Array<{ id: DeviceFrame; label: string }> = [
-  { id: 'none', label: 'None (Pre-Framed)' },
+  { id: 'none', label: 'None (No Frame)' },
+  { id: 'ios_titanium', label: 'iPhone Titanium (iOS)' },
+  { id: 'ios_light', label: 'iPhone Silver (iOS)' },
   { id: 'minimal_bezel', label: 'Minimal Bezel' },
   { id: 'pixel_modern', label: 'Pixel Modern' },
   { id: 'clay_light', label: 'Clay Light' },
@@ -101,6 +104,7 @@ export function InspectorPanel({
   const updateActiveDeck = useStudioStore((s) => s.updateActiveDeck);
   const updateSlideLocal = useStudioStore((s) => s.updateSlideLocal);
   const addGeneratedAsset = useStudioStore((s) => s.addGeneratedAsset);
+  const updateScreenshotsMetadata = useStudioStore((s) => s.updateScreenshotsMetadata);
   const replaceSlideFromServer = useStudioStore((s) => s.replaceSlideFromServer);
   const replaceDeckFromServer = useStudioStore((s) => s.replaceDeckFromServer);
 
@@ -109,6 +113,7 @@ export function InspectorPanel({
   const [regenLoading, setRegenLoading] = useState(false);
   const [regenOptions, setRegenOptions] = useState<SlideCopyOption[] | null>(null);
   const [bgLoading, setBgLoading] = useState(false);
+  const [fitCalibrating, setFitCalibrating] = useState(false);
   const [bgError, setBgError] = useState<string | null>(null);
   const uploadBgRef = useRef<HTMLInputElement>(null);
 
@@ -139,6 +144,253 @@ export function InspectorPanel({
 
   const ratio = contrastRatio(effectiveTheme.bg_primary, effectiveTheme.headline_color);
   const contrastInfo = wcagBadge(ratio);
+
+  const handleCalibrateSmartFrameFit = async () => {
+    setFitCalibrating(true);
+    try {
+      const updatedShots = await api.calibrateSmartFrameFit(projectId);
+      updateScreenshotsMetadata(updatedShots);
+    } finally {
+      setFitCalibrating(false);
+    }
+  };
+
+  const renderSmartFrameControls = () => {
+    const df = deck.theme.device_frame;
+    if (df === 'none' || df === 'frameless_glass') return null;
+    const smartOn = deck.theme.smart_frame_fit ?? true;
+    const barStyle = deck.theme.status_bar_style ?? 'auto';
+    const topCropAdj = deck.theme.top_crop_adjust_pct ?? 0;
+    const extraTopPad = deck.theme.extra_top_pad_pct ?? 0;
+    const botCropAdj = deck.theme.bottom_crop_adjust_pct ?? 0;
+
+    return (
+      <div
+        className="rounded-[8px] border p-3 space-y-3"
+        style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-app)' }}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <div className="text-[12px] font-semibold">Smart Frame &amp; OS Fit</div>
+            <div className="text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
+              Adapts Android/iOS bars &amp; prevents Action Bar overlap
+            </div>
+          </div>
+          <input
+            type="checkbox"
+            checked={smartOn}
+            onChange={(e) =>
+              updateActiveDeck((d) => ({
+                ...d,
+                theme: { ...d.theme, smart_frame_fit: e.target.checked },
+              }))
+            }
+            className="w-4 h-4 cursor-pointer"
+          />
+        </div>
+
+        {smartOn && (
+          <>
+            <button
+              type="button"
+              disabled={fitCalibrating}
+              onClick={handleCalibrateSmartFrameFit}
+              className="w-full h-8 rounded-[6px] border text-[11px] font-medium flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+              style={{
+                borderColor: 'var(--border-strong)',
+                backgroundColor: 'var(--bg-surface)',
+                color: 'var(--text-primary)',
+              }}
+            >
+              {fitCalibrating ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
+              <span>{fitCalibrating ? 'Calibrating Screen Bars...' : 'AI Calibrate Screen Bars'}</span>
+            </button>
+
+            <div className="space-y-1.5">
+              <span className="text-[11px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                OS Status Bar Style
+              </span>
+              <div className="grid grid-cols-4 gap-1">
+                {(
+                  [
+                    { id: 'auto', label: 'Auto' },
+                    { id: 'ios', label: 'iOS' },
+                    { id: 'android', label: 'Android' },
+                    { id: 'none', label: 'Blank' },
+                  ] as Array<{ id: StatusBarStyle; label: string }>
+                ).map((opt) => {
+                  const active = barStyle === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() =>
+                        updateActiveDeck((d) => ({
+                          ...d,
+                          theme: { ...d.theme, status_bar_style: opt.id },
+                        }))
+                      }
+                      className="h-7 rounded-[5px] border text-[11px] font-medium cursor-pointer"
+                      style={{
+                        borderColor: active ? 'var(--accent-focus)' : 'var(--border-subtle)',
+                        backgroundColor: active ? 'var(--accent-focus-soft)' : 'var(--bg-surface)',
+                        color: active ? 'var(--accent-focus)' : 'var(--text-secondary)',
+                      }}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-2 pt-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                  iOS Native Navigation Bar
+                </span>
+                <input
+                  type="checkbox"
+                  checked={Boolean(deck.theme.ios_navbar_adapt)}
+                  onChange={(e) =>
+                    updateActiveDeck((d) => ({
+                      ...d,
+                      theme: { ...d.theme, ios_navbar_adapt: e.target.checked },
+                    }))
+                  }
+                  className="w-4 h-4 cursor-pointer"
+                />
+              </div>
+
+              {deck.theme.ios_navbar_adapt && activeSlide && (
+                <div
+                  className="rounded-[6px] border p-2.5 space-y-2"
+                  style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-surface)' }}
+                >
+                  <input
+                    type="text"
+                    value={activeSlide.config.ios_nav_title ?? ''}
+                    onChange={(e) =>
+                      updateSlideLocal(activeSlide.id, (s) => ({
+                        ...s,
+                        config: { ...s.config, ios_nav_title: e.target.value },
+                      }))
+                    }
+                    placeholder="iOS centered title (auto from AI)"
+                    className="w-full h-7 px-2 rounded border text-[11px] outline-none"
+                    style={{
+                      borderColor: 'var(--border-subtle)',
+                      backgroundColor: 'var(--bg-app)',
+                      color: 'var(--text-primary)',
+                    }}
+                  />
+                  <label className="flex items-center justify-between text-[11px] cursor-pointer">
+                    <span style={{ color: 'var(--text-secondary)' }}>Show iOS Back Chevron (‹)</span>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(activeSlide.config.ios_nav_has_back)}
+                      onChange={(e) =>
+                        updateSlideLocal(activeSlide.id, (s) => ({
+                          ...s,
+                          config: { ...s.config, ios_nav_has_back: e.target.checked },
+                        }))
+                      }
+                      className="w-3.5 h-3.5"
+                    />
+                  </label>
+                  <div>
+                    <div className="flex justify-between text-[10.5px] mb-0.5">
+                      <span style={{ color: 'var(--text-secondary)' }}>Action Bar Cut Line</span>
+                      <span className="font-mono-tech">
+                        {(activeSlide.config.ios_nav_crop_pct ?? 10.6).toFixed(1)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={6}
+                      max={16}
+                      step={0.2}
+                      value={activeSlide.config.ios_nav_crop_pct ?? 10.6}
+                      onChange={(e) =>
+                        updateSlideLocal(activeSlide.id, (s) => ({
+                          ...s,
+                          config: { ...s.config, ios_nav_crop_pct: parseFloat(e.target.value) },
+                        }))
+                      }
+                      className="w-full"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <div className="flex justify-between text-[11px] mb-1">
+                  <span style={{ color: 'var(--text-secondary)' }}>Top OS Crop Fine-Tune</span>
+                  <span className="font-mono-tech">{topCropAdj >= 0 ? `+${topCropAdj.toFixed(1)}` : topCropAdj.toFixed(1)}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={-4}
+                  max={6}
+                  step={0.5}
+                  value={topCropAdj}
+                  onChange={(e) =>
+                    updateActiveDeck((d) => ({
+                      ...d,
+                      theme: { ...d.theme, top_crop_adjust_pct: parseFloat(e.target.value) },
+                    }))
+                  }
+                  className="w-full"
+                />
+              </div>
+
+              <div>
+                <div className="flex justify-between text-[11px] mb-1">
+                  <span style={{ color: 'var(--text-secondary)' }}>Action Bar Breathing Space</span>
+                  <span className="font-mono-tech">+{extraTopPad.toFixed(1)}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={5}
+                  step={0.5}
+                  value={extraTopPad}
+                  onChange={(e) =>
+                    updateActiveDeck((d) => ({
+                      ...d,
+                      theme: { ...d.theme, extra_top_pad_pct: parseFloat(e.target.value) },
+                    }))
+                  }
+                  className="w-full"
+                />
+              </div>
+
+              <div>
+                <div className="flex justify-between text-[11px] mb-1">
+                  <span style={{ color: 'var(--text-secondary)' }}>Bottom OS Crop Fine-Tune</span>
+                  <span className="font-mono-tech">{botCropAdj >= 0 ? `+${botCropAdj.toFixed(1)}` : botCropAdj.toFixed(1)}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={-4}
+                  max={6}
+                  step={0.5}
+                  value={botCropAdj}
+                  onChange={(e) =>
+                    updateActiveDeck((d) => ({
+                      ...d,
+                      theme: { ...d.theme, bottom_crop_adjust_pct: parseFloat(e.target.value) },
+                    }))
+                  }
+                  className="w-full"
+                />
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+    );
+  };
 
   const handleRegenerateCopy = async () => {
     if (!activeSlide) return;
@@ -394,6 +646,7 @@ export function InspectorPanel({
                       );
                     })}
                   </div>
+                  {renderSmartFrameControls()}
                 </div>
               </div>
             ) : activeSlide ? (
@@ -454,6 +707,7 @@ export function InspectorPanel({
                       );
                     })}
                   </div>
+                  {renderSmartFrameControls()}
                 </div>
 
                 {/* Screenshot Binding */}
@@ -530,7 +784,7 @@ export function InspectorPanel({
                           config: { ...s.config, device_scale: Number(e.target.value) },
                         }))
                       }
-                      className="w-full accent-[#0D9488]"
+                      className="w-full"
                     />
                   </div>
 
@@ -551,7 +805,7 @@ export function InspectorPanel({
                           config: { ...s.config, device_offset_y: Number(e.target.value) },
                         }))
                       }
-                      className="w-full accent-[#0D9488]"
+                      className="w-full"
                     />
                   </div>
 
@@ -566,7 +820,7 @@ export function InspectorPanel({
                           config: { ...s.config, show_shadow: e.target.checked },
                         }))
                       }
-                      className="accent-[#0D9488]"
+                      className="cursor-pointer"
                     />
                   </label>
                 </div>
@@ -642,7 +896,7 @@ export function InspectorPanel({
                           config: { ...s.config, show_badge: e.target.checked },
                         }))
                       }
-                      className="accent-[#0D9488]"
+                      className="cursor-pointer"
                     />
                   </div>
                   {activeSlide.config.show_badge && (
@@ -891,7 +1145,7 @@ export function InspectorPanel({
                             config: { ...s.config, show_chips: e.target.checked },
                           }))
                         }
-                        className="accent-[#0D9488]"
+                        className="cursor-pointer"
                       />
                     </div>
                   </div>
@@ -973,7 +1227,7 @@ export function InspectorPanel({
                           config: { ...s.config, show_slide_number: e.target.checked },
                         }))
                       }
-                      className="accent-[#0D9488]"
+                      className="cursor-pointer"
                     />
                   </label>
                 </div>
@@ -1327,7 +1581,7 @@ export function InspectorPanel({
                         }));
                       }
                     }}
-                    className="w-full accent-[#0D9488]"
+                    className="w-full"
                   />
                 </div>
 
@@ -1365,7 +1619,7 @@ export function InspectorPanel({
                         }));
                       }
                     }}
-                    className="w-full accent-[#0D9488]"
+                    className="w-full"
                   />
                 </div>
               </div>

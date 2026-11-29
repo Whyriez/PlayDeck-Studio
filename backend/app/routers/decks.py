@@ -8,7 +8,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -30,16 +30,22 @@ from app.schemas.deck import (
     SlideUpdate,
     TranslateDeckRequest,
 )
+from app.schemas.project import ScreenshotRead
 from app.services.backdrop_service import generate_backdrop_asset
 from app.services.gemini_service import (
     GeminiServiceError,
     analyze_project_for_deck,
+    calibrate_screenshot_bars,
     regenerate_slide_copy,
     translate_deck_copy,
 )
-from app.services.serializers import serialize_deck, serialize_slide
+from app.services.serializers import serialize_deck, serialize_screenshot, serialize_slide
 from app.services.settings_service import get_effective_provider_config
-from app.services.storage import extract_dominant_palette, has_transparent_corners
+from app.services.storage import (
+    extract_dominant_palette,
+    has_transparent_corners,
+    inspect_screenshot_edges,
+)
 
 router = APIRouter(tags=["decks"])
 
@@ -135,6 +141,20 @@ async def analyze_project(
                 )
             )
 
+            # Update each screenshot's OS bar & seam color profile using Gemini Vision + Pillow boundary sampling
+            bar_map = {b.screenshot_index: b for b in blueprint.screen_bars}
+            for idx, shot in enumerate(shots):
+                ai_bar = bar_map.get(idx)
+                edge_profile = inspect_screenshot_edges(
+                    shot.file_path,
+                    ai_top_crop_pct=ai_bar.top_crop_pct if ai_bar is not None else None,
+                    ai_bottom_crop_pct=ai_bar.bottom_crop_pct if ai_bar is not None else None,
+                    ai_action_bar_crop_pct=ai_bar.action_bar_crop_pct if ai_bar is not None else None,
+                    ai_action_bar_title=ai_bar.action_bar_title if ai_bar is not None else "",
+                    ai_action_bar_has_back=ai_bar.action_bar_has_back if ai_bar is not None else False,
+                )
+                shot.edge_profile_json = json.dumps(edge_profile)
+
             theme = DeckTheme(
                 bg_primary=blueprint.theme.bg_primary,
                 bg_secondary=blueprint.theme.bg_secondary,
@@ -148,6 +168,7 @@ async def analyze_project(
                 background_mode=payload.background_mode,
                 decor_style=blueprint.theme.decor_style,
                 pattern_opacity=0.14,
+                smart_frame_fit=payload.smart_frame_fit,
             )
 
             fg_plan = blueprint.feature_graphic
@@ -271,10 +292,20 @@ async def analyze_project(
                 highlights=blueprint.aso_copy.highlights,
             )
 
+            existing_count = (
+                await db.execute(
+                    select(func.count()).select_from(Deck).where(Deck.project_id == project.id)
+                )
+            ).scalar_one()
+            deck_name = (payload.name or "").strip() or (
+                f"Deck {existing_count + 1} · {payload.language.strip().upper()}"
+            )
+
             deck_id = str(uuid4())
             deck = Deck(
                 id=deck_id,
                 project_id=project.id,
+                name=deck_name,
                 language=payload.language,
                 canvas_preset=payload.canvas_preset,
                 tone=payload.tone,
@@ -351,6 +382,8 @@ async def update_deck(
     db: AsyncSession = Depends(get_db),
 ) -> DeckRead:
     deck = await _load_deck(db, deck_id)
+    if payload.name is not None:
+        deck.name = payload.name.strip()
     if payload.language is not None:
         deck.language = payload.language.strip()
     if payload.canvas_preset is not None:
@@ -557,10 +590,13 @@ async def post_translate_deck(
         fg_data["chips"] = [c.model_dump() for c in translated.feature_graphic.chips]
 
     new_deck_id = str(uuid4())
+    base_label = (source_deck.name or "Deck").split("·")[0].strip() or "Deck"
+    target_lang = payload.target_language.strip()
     cloned_deck = Deck(
         id=new_deck_id,
         project_id=source_deck.project_id,
-        language=payload.target_language.strip().lower(),
+        name=f"{base_label} · {target_lang.upper()}",
+        language=target_lang.lower(),
         canvas_preset=source_deck.canvas_preset,
         tone=source_deck.tone,
         visual_style=source_deck.visual_style,
@@ -597,3 +633,53 @@ async def post_translate_deck(
     await db.commit()
     created = await _load_deck(db, new_deck_id)
     return serialize_deck(created)
+
+
+@router.post("/api/projects/{project_id}/smart-frame-fit", response_model=list[ScreenshotRead])
+async def post_calibrate_smart_frame_fit(
+    project_id: str,
+    db: AsyncSession = Depends(get_db),
+) -> list[ScreenshotRead]:
+    """Run hybrid Gemini Vision + Pillow edge profiling to fit screenshots cleanly into OS device frames."""
+    project = (
+        await db.execute(
+            select(Project).where(Project.id == project_id).options(selectinload(Project.screenshots))
+        )
+    ).scalar_one_or_none()
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found.")
+
+    shots = sorted(project.screenshots, key=lambda s: s.sort_order)
+    if not shots:
+        return []
+
+    cfg = await get_effective_provider_config(db)
+    bar_map: dict[int, object] = {}
+    if cfg.gemini_api_keys:
+        try:
+            ai_bars = await calibrate_screenshot_bars(
+                api_keys=cfg.gemini_api_keys,
+                model_name=cfg.gemini_model,
+                screenshots=shots,
+            )
+            bar_map = {b.screenshot_index: b for b in ai_bars}
+        except GeminiServiceError:
+            # Fall back cleanly to deterministic Pillow scanline analysis when Gemini fails
+            bar_map = {}
+
+    for idx, shot in enumerate(shots):
+        ai_bar = bar_map.get(idx)
+        edge_profile = inspect_screenshot_edges(
+            shot.file_path,
+            ai_top_crop_pct=getattr(ai_bar, "top_crop_pct", None) if ai_bar is not None else None,
+            ai_bottom_crop_pct=getattr(ai_bar, "bottom_crop_pct", None) if ai_bar is not None else None,
+            ai_action_bar_crop_pct=getattr(ai_bar, "action_bar_crop_pct", None) if ai_bar is not None else None,
+            ai_action_bar_title=getattr(ai_bar, "action_bar_title", "") if ai_bar is not None else "",
+            ai_action_bar_has_back=bool(getattr(ai_bar, "action_bar_has_back", False)) if ai_bar is not None else False,
+        )
+        shot.edge_profile_json = json.dumps(edge_profile)
+
+    await db.commit()
+    for s in shots:
+        await db.refresh(s)
+    return [serialize_screenshot(s) for s in shots]

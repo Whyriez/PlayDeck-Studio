@@ -35,6 +35,8 @@ FontPairing = Literal[
 
 DeviceFrame = Literal[
     "none",
+    "ios_titanium",
+    "ios_light",
     "minimal_bezel",
     "pixel_modern",
     "clay_light",
@@ -152,11 +154,27 @@ class AIASOCopyPlan(BaseModel):
     highlights: list[str]
 
 
+class AIScreenBarDetection(BaseModel):
+    screenshot_index: int
+    has_top_status_bar: bool = False
+    top_crop_pct: float = 0.0
+    has_bottom_nav_bar: bool = False
+    bottom_crop_pct: float = 0.0
+    action_bar_crop_pct: float = 0.0
+    action_bar_title: str = ""
+    action_bar_has_back: bool = False
+
+
+class AIScreenBarListSchema(BaseModel):
+    screen_bars: list[AIScreenBarDetection] = Field(default_factory=list)
+
+
 class DeckBlueprintSchema(BaseModel):
     theme: AIThemePlan
     slides: list[AISlidePlan]
     feature_graphic: AIFeatureGraphicPlan
     aso_copy: AIASOCopyPlan
+    screen_bars: list[AIScreenBarDetection] = Field(default_factory=list)
 
 
 class AISlideCopyOption(BaseModel):

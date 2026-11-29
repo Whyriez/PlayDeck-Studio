@@ -26,11 +26,15 @@ export type FontPairing =
 
 export type DeviceFrame =
   | 'none'
+  | 'ios_titanium'
+  | 'ios_light'
   | 'minimal_bezel'
   | 'pixel_modern'
   | 'clay_light'
   | 'clay_dark'
   | 'frameless_glass';
+
+export type StatusBarStyle = 'auto' | 'ios' | 'android' | 'none';
 
 export type BackgroundMode =
   | 'solid'
@@ -96,6 +100,12 @@ export interface DeckTheme {
   background_mode: BackgroundMode;
   decor_style?: DecorStyle;
   pattern_opacity: number;
+  smart_frame_fit?: boolean;
+  status_bar_style?: StatusBarStyle;
+  ios_navbar_adapt?: boolean;
+  extra_top_pad_pct?: number;
+  top_crop_adjust_pct?: number;
+  bottom_crop_adjust_pct?: number;
 }
 
 export interface SlideConfig {
@@ -115,6 +125,9 @@ export interface SlideConfig {
   bg_scrim_opacity: number;
   bg_blur_px: number;
   theme_override: DeckTheme | null;
+  ios_nav_title?: string;
+  ios_nav_has_back?: boolean | null;
+  ios_nav_crop_pct?: number | null;
 }
 
 export interface FeatureGraphicConfig {
@@ -137,6 +150,17 @@ export interface ASOCopy {
   highlights: string[];
 }
 
+export interface ScreenshotEdgeProfile {
+  top_bg_hex: string;
+  bottom_bg_hex: string;
+  top_status_crop_pct: number;
+  bottom_nav_crop_pct: number;
+  action_bar_crop_pct?: number;
+  action_bar_title?: string;
+  action_bar_has_back?: boolean;
+  is_preframed: boolean;
+}
+
 export interface Screenshot {
   id: string;
   project_id: string;
@@ -146,6 +170,7 @@ export interface Screenshot {
   height: number;
   sort_order: number;
   user_hint: string;
+  edge_profile?: ScreenshotEdgeProfile;
   version: number;
   created_at: string;
 }
@@ -168,6 +193,7 @@ export interface Slide {
 export interface Deck {
   id: string;
   project_id: string;
+  name: string;
   language: string;
   canvas_preset: CanvasPreset;
   tone: string;
@@ -182,6 +208,7 @@ export interface Deck {
 
 export interface DeckSummary {
   id: string;
+  name: string;
   language: string;
   canvas_preset: CanvasPreset;
   slide_count: number;
@@ -242,7 +269,25 @@ export interface ProviderStatus {
   masked_keys: string[];
 }
 
+export interface AuthUser {
+  id: string;
+  username: string;
+  created_at: string;
+}
+
+export interface AuthStatusResponse {
+  setup_required: boolean;
+  authenticated: boolean;
+  user: AuthUser | null;
+}
+
+export interface AuthTokenResponse {
+  token: string;
+  user: AuthUser;
+}
+
 export interface S3StorageStatus {
+  mode: 'local' | 's3';
   configured: boolean;
   source: 'db' | 'env' | 'none';
   masked_access_key: string;
@@ -266,6 +311,7 @@ export interface ProvidersUpdatePayload {
   cloudflare_account_id?: string;
   cloudflare_api_token?: string;
   cloudflare_image_model?: string;
+  storage_mode?: 'local' | 's3' | 'auto';
   aws_access_key_id?: string;
   aws_secret_access_key?: string;
   aws_default_region?: string;
@@ -298,6 +344,7 @@ export interface AnalyzeDeckPayload {
   include_feature_graphic: boolean;
   custom_brand_hex?: string | null;
   device_frame_override?: DeviceFrame | null;
+  smart_frame_fit?: boolean;
 }
 
 export interface SlideCopyOption {
@@ -312,6 +359,12 @@ export interface AnalyzeProgressEvent {
   step: number;
   total_steps: number;
   message: string;
+}
+
+export function formatDeckLabel(deck: { name?: string; language: string }, index: number): string {
+  const trimmed = (deck.name ?? '').trim();
+  if (trimmed) return trimmed;
+  return `Deck ${index + 1} · ${deck.language.toUpperCase()}`;
 }
 
 export function getAssetUrl(filePath: string, version?: number): string {

@@ -62,7 +62,7 @@ export function SlideCopyBlock({
 
   const ringStyle = (field: 'badge_text' | 'headline' | 'subheadline') =>
     interactive && editing === field
-      ? { outline: '3px solid var(--accent-focus)', outlineOffset: '8px', borderRadius: '8px' }
+      ? { outline: '3px solid var(--accent-signal)', outlineOffset: '8px', borderRadius: '8px' }
       : interactive
         ? { cursor: 'text' }
         : undefined;
@@ -87,7 +87,7 @@ export function SlideCopyBlock({
                 fontFamily: fonts.bodyFamily,
                 fontWeight: 700,
                 fontSize: '26px',
-                border: '2px solid var(--accent-focus)',
+                border: '2px solid var(--accent-signal)',
               }}
             />
           ) : (
@@ -136,7 +136,7 @@ export function SlideCopyBlock({
             lineHeight: 1.08,
             letterSpacing: '-0.025em',
             textAlign: resolvedAlign,
-            outline: '3px solid var(--accent-focus)',
+            outline: '3px solid var(--accent-signal)',
             outlineOffset: '8px',
             borderRadius: '8px',
           }}
@@ -180,7 +180,7 @@ export function SlideCopyBlock({
                 fontSize: `${subheadlineBasePx}px`,
                 lineHeight: 1.38,
                 textAlign: resolvedAlign,
-                outline: '3px solid var(--accent-focus)',
+                outline: '3px solid var(--accent-signal)',
                 outlineOffset: '8px',
                 borderRadius: '8px',
               }}

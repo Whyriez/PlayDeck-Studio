@@ -1,5 +1,6 @@
 import { BackgroundLayer } from './BackgroundLayer';
 import { CanvasDecorLayer } from './CanvasDecorLayer';
+import { DeckThemeContext, SlideConfigContext } from './DeviceFrame';
 import { FloatingChipsLayer } from './FloatingChipsLayer';
 import { SLIDE_LAYOUTS } from './layouts';
 import {
@@ -82,18 +83,22 @@ export function CanvasSlide({
         isLandscape={dims.isLandscape}
       />
 
-      <LayoutComponent
-        slide={slide}
-        theme={effectiveTheme}
-        primaryScreenshot={primaryScreenshot}
-        secondaryScreenshot={secondaryScreenshot}
-        bgAsset={bgAsset}
-        canvasWidth={dims.width}
-        canvasHeight={dims.height}
-        isLandscape={dims.isLandscape}
-        interactive={interactive}
-        onEditField={onEditField}
-      />
+      <DeckThemeContext.Provider value={effectiveTheme}>
+        <SlideConfigContext.Provider value={slide.config}>
+          <LayoutComponent
+            slide={slide}
+            theme={effectiveTheme}
+            primaryScreenshot={primaryScreenshot}
+            secondaryScreenshot={secondaryScreenshot}
+            bgAsset={bgAsset}
+            canvasWidth={dims.width}
+            canvasHeight={dims.height}
+            isLandscape={dims.isLandscape}
+            interactive={interactive}
+            onEditField={onEditField}
+          />
+        </SlideConfigContext.Provider>
+      </DeckThemeContext.Provider>
 
       {chips.length > 0 && (
         <FloatingChipsLayer

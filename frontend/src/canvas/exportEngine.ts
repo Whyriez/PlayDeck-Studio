@@ -3,11 +3,14 @@ import JSZip from 'jszip';
 import { domToPng } from 'modern-screenshot';
 import type { Deck, ProjectDetail } from '../types/studio';
 
-export async function renderElementToExactPng(
-  element: HTMLElement,
-  width: number,
-  height: number
-): Promise<Blob> {
+function exportNodeFilter(node: Node): boolean {
+  if (node instanceof HTMLElement && node.dataset.exportIgnore === 'true') {
+    return false;
+  }
+  return true;
+}
+
+async function waitForRenderReady(element: HTMLElement): Promise<void> {
   // 1. Wait for all Google Fonts to finish loading
   await document.fonts.ready;
 
@@ -31,19 +34,41 @@ export async function renderElementToExactPng(
   await new Promise((resolve) =>
     requestAnimationFrame(() => requestAnimationFrame(resolve))
   );
+}
 
-  // 4. Rasterize at exact 1:1 logical pixel dimensions
+export async function renderElementToExactPng(
+  element: HTMLElement,
+  width: number,
+  height: number
+): Promise<Blob> {
+  await waitForRenderReady(element);
+
+  // Rasterize at exact 1:1 logical pixel dimensions
   const dataUrl = await domToPng(element, {
     width,
     height,
     scale: 1,
     features: { removeControlCharacter: true },
-    filter: (node) => {
-      if (node instanceof HTMLElement && node.dataset.exportIgnore === 'true') {
-        return false;
-      }
-      return true;
-    },
+    filter: exportNodeFilter,
+  });
+
+  const res = await fetch(dataUrl);
+  return await res.blob();
+}
+
+export async function renderElementToTransparentPng(element: HTMLElement): Promise<Blob> {
+  await waitForRenderReady(element);
+
+  const width = Math.max(1, Math.ceil(element.offsetWidth));
+  const height = Math.max(1, Math.ceil(element.offsetHeight));
+
+  const dataUrl = await domToPng(element, {
+    width,
+    height,
+    scale: 1,
+    backgroundColor: null,
+    features: { removeControlCharacter: true },
+    filter: exportNodeFilter,
   });
 
   const res = await fetch(dataUrl);

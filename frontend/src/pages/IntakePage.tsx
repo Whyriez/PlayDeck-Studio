@@ -157,7 +157,9 @@ export function IntakePage() {
   const [tone, setTone] = useState('clean_professional');
   const [includeFeatureGraphic, setIncludeFeatureGraphic] = useState(true);
   const [customBrandHex, setCustomBrandHex] = useState<string>('');
+  const [frameMode, setFrameMode] = useState<'framed' | 'unframed'>('framed');
   const [deviceFrameOverride, setDeviceFrameOverride] = useState<DeviceFrame | 'auto'>('auto');
+  const [smartFrameFit, setSmartFrameFit] = useState(true);
 
   const [uploading, setUploading] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
@@ -276,9 +278,19 @@ export function IntakePage() {
 
   const handleRemoveShot = async (shotId: string) => {
     if (!project) return;
-    await api.deleteScreenshot(project.id, shotId);
-    const refreshed = await api.getProject(project.id);
-    setProject(refreshed);
+    const previousShots = project.screenshots;
+    setProject({
+      ...project,
+      screenshots: previousShots
+        .filter((s) => s.id !== shotId)
+        .map((s, idx) => ({ ...s, sort_order: idx })),
+    });
+    try {
+      await api.deleteScreenshot(project.id, shotId);
+    } catch (err) {
+      setProject((curr) => (curr ? { ...curr, screenshots: previousShots } : curr));
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to delete screenshot');
+    }
   };
 
   const handleDragEnd = async (event: DragEndEvent) => {
@@ -327,7 +339,13 @@ export function IntakePage() {
           background_mode: backgroundMode,
           include_feature_graphic: includeFeatureGraphic,
           custom_brand_hex: customBrandHex || null,
-          device_frame_override: deviceFrameOverride === 'auto' ? null : deviceFrameOverride,
+          device_frame_override:
+            frameMode === 'unframed'
+              ? 'none'
+              : deviceFrameOverride === 'auto'
+                ? null
+                : deviceFrameOverride,
+          smart_frame_fit: frameMode === 'framed' ? smartFrameFit : false,
         },
         {
           onProgress: (ev) => {
@@ -694,26 +712,82 @@ export function IntakePage() {
               </div>
             </div>
 
-            <div className="space-y-1.5">
-              <label className="text-[12px] font-medium">Device Frame</label>
-              <select
-                value={deviceFrameOverride}
-                onChange={(e) => setDeviceFrameOverride(e.target.value as DeviceFrame | 'auto')}
-                className="w-full h-9 px-2.5 rounded-[6px] border text-[12px] outline-none"
-                style={{
-                  borderColor: 'var(--border-strong)',
-                  backgroundColor: 'var(--bg-app)',
-                  color: 'var(--text-primary)',
-                }}
+            <div className="space-y-2.5">
+              <label className="text-[12px] font-medium">Device Frame Mode</label>
+              <div
+                className="grid grid-cols-2 gap-1 p-1 rounded-[8px]"
+                style={{ backgroundColor: 'var(--bg-surface-subtle)' }}
               >
-                <option value="auto">Auto (Detect Pre-Framed vs Raw)</option>
-                <option value="none">None (Screenshots Already Framed)</option>
-                <option value="minimal_bezel">Minimal Bezel</option>
-                <option value="pixel_modern">Pixel Modern</option>
-                <option value="clay_light">Clay Light</option>
-                <option value="clay_dark">Clay Dark</option>
-                <option value="frameless_glass">Frameless Glass</option>
-              </select>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFrameMode('framed');
+                    if (deviceFrameOverride === 'none') setDeviceFrameOverride('auto');
+                  }}
+                  className="h-8 rounded-[6px] text-[12px] font-medium cursor-pointer"
+                  style={{
+                    backgroundColor: frameMode === 'framed' ? 'var(--bg-surface)' : 'transparent',
+                    color: frameMode === 'framed' ? 'var(--text-primary)' : 'var(--text-secondary)',
+                    boxShadow: frameMode === 'framed' ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
+                  }}
+                >
+                  With Device Frame
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFrameMode('unframed')}
+                  className="h-8 rounded-[6px] text-[12px] font-medium cursor-pointer"
+                  style={{
+                    backgroundColor: frameMode === 'unframed' ? 'var(--bg-surface)' : 'transparent',
+                    color: frameMode === 'unframed' ? 'var(--text-primary)' : 'var(--text-secondary)',
+                    boxShadow: frameMode === 'unframed' ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
+                  }}
+                >
+                  No Frame (Raw / Pre-Framed)
+                </button>
+              </div>
+
+              {frameMode === 'framed' && (
+                <div
+                  className="rounded-[8px] border p-3 space-y-2.5"
+                  style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-app)' }}
+                >
+                  <select
+                    value={deviceFrameOverride === 'none' ? 'auto' : deviceFrameOverride}
+                    onChange={(e) => setDeviceFrameOverride(e.target.value as DeviceFrame | 'auto')}
+                    className="w-full h-9 px-2.5 rounded-[6px] border text-[12px] outline-none"
+                    style={{
+                      borderColor: 'var(--border-strong)',
+                      backgroundColor: 'var(--bg-surface)',
+                      color: 'var(--text-primary)',
+                    }}
+                  >
+                    <option value="auto">Auto Frame (AI Choice)</option>
+                    <option value="ios_titanium">iPhone 16 Pro Titanium (iOS Dynamic Island)</option>
+                    <option value="ios_light">iPhone 16 Pro Silver (iOS Dynamic Island)</option>
+                    <option value="minimal_bezel">Minimal Bezel (Android)</option>
+                    <option value="pixel_modern">Pixel Modern (Android)</option>
+                    <option value="clay_dark">Clay Dark</option>
+                    <option value="clay_light">Clay Light</option>
+                    <option value="frameless_glass">Frameless Glass</option>
+                  </select>
+
+                  <label className="flex items-start justify-between gap-3 cursor-pointer">
+                    <div>
+                      <div className="text-[12px] font-medium">AI Smart Safe-Area &amp; OS Fit</div>
+                      <p className="text-[11px] leading-snug" style={{ color: 'var(--text-muted)' }}>
+                        Detects Android/iOS status &amp; nav bars, extends exact header color for Dynamic Island/bezel clearance, and keeps your original UI crisp without overlapping Action Bars.
+                      </p>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={smartFrameFit}
+                      onChange={(e) => setSmartFrameFit(e.target.checked)}
+                      className="w-4 h-4 mt-0.5 shrink-0"
+                    />
+                  </label>
+                </div>
+              )}
             </div>
 
             <label className="flex items-center justify-between pt-1 cursor-pointer">
@@ -722,7 +796,7 @@ export function IntakePage() {
                 type="checkbox"
                 checked={includeFeatureGraphic}
                 onChange={(e) => setIncludeFeatureGraphic(e.target.checked)}
-                className="w-4 h-4 accent-[#0D9488]"
+                className="w-4 h-4"
               />
             </label>
 
@@ -761,7 +835,7 @@ export function IntakePage() {
             style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
           >
             <div>
-              <span className="font-mono-tech text-[11px] uppercase" style={{ color: 'var(--accent-focus)' }}>
+              <span className="font-mono-tech text-[11px] uppercase" style={{ color: 'var(--accent-signal)' }}>
                 Gemini Vision Pipeline
               </span>
               <h3 className="text-[16px] font-semibold mt-1">Composing Play Store Deck</h3>

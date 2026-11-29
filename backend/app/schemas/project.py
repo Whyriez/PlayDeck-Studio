@@ -10,6 +10,17 @@ from pydantic import BaseModel, Field
 from app.schemas.deck import DeckRead, DeckSummary, GeneratedAssetRead
 
 
+class ScreenshotEdgeProfile(BaseModel):
+    top_bg_hex: str = "#FFFFFF"
+    bottom_bg_hex: str = "#FFFFFF"
+    top_status_crop_pct: float = 0.0
+    bottom_nav_crop_pct: float = 0.0
+    action_bar_crop_pct: float = 0.0
+    action_bar_title: str = ""
+    action_bar_has_back: bool = False
+    is_preframed: bool = False
+
+
 class ScreenshotRead(BaseModel):
     id: str
     project_id: str
@@ -19,6 +30,7 @@ class ScreenshotRead(BaseModel):
     height: int
     sort_order: int
     user_hint: str
+    edge_profile: ScreenshotEdgeProfile = Field(default_factory=ScreenshotEdgeProfile)
     version: int
     created_at: datetime
 

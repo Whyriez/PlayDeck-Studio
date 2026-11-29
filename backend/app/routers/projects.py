@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from typing import Optional
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -14,6 +15,7 @@ from sqlalchemy.orm import selectinload
 from app.database import get_db
 from app.models.deck import Deck, GeneratedAsset, Slide
 from app.models.project import Project, Screenshot
+from app.models.user import User
 from app.schemas.project import (
     ProjectCreate,
     ProjectDetail,
@@ -23,6 +25,7 @@ from app.schemas.project import (
     ScreenshotUpdate,
     ScreenshotUploadResponse,
 )
+from app.services.auth_service import require_current_user
 from app.services.serializers import (
     serialize_project_detail,
     serialize_project_list_item,
@@ -34,6 +37,7 @@ from app.services.storage import (
     delete_project_storage,
     delete_storage_file,
     extract_dominant_palette,
+    inspect_screenshot_edges,
     save_uploaded_image,
     slugify,
 )
@@ -41,7 +45,7 @@ from app.services.storage import (
 router = APIRouter(prefix="/api/projects", tags=["projects"])
 
 
-async def _load_full_project(db: AsyncSession, project_id: str) -> Project:
+async def _load_full_project(db: AsyncSession, project_id: str, owner_id: str | None = None) -> Project:
     stmt = (
         select(Project)
         .where(Project.id == project_id)
@@ -51,6 +55,8 @@ async def _load_full_project(db: AsyncSession, project_id: str) -> Project:
             selectinload(Project.generated_assets),
         )
     )
+    if owner_id is not None:
+        stmt = stmt.where((Project.owner_id == owner_id) | (Project.owner_id.is_(None)))
     project = (await db.execute(stmt)).scalar_one_or_none()
     if project is None:
         raise HTTPException(status_code=404, detail="Project not found.")
@@ -63,15 +69,19 @@ async def _refresh_project_palette(db: AsyncSession, project: Project) -> list[s
             select(Screenshot).where(Screenshot.project_id == project.id).order_by(Screenshot.sort_order)
         )
     ).scalars().all()
-    palette = extract_dominant_palette([s.file_path for s in shots])
+    palette = await asyncio.to_thread(extract_dominant_palette, [s.file_path for s in shots])
     project.extracted_palette_json = json.dumps(palette)
     return palette
 
 
 @router.get("", response_model=list[ProjectListItem])
-async def list_projects(db: AsyncSession = Depends(get_db)) -> list[ProjectListItem]:
+async def list_projects(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_current_user),
+) -> list[ProjectListItem]:
     stmt = (
         select(Project)
+        .where((Project.owner_id == current_user.id) | (Project.owner_id.is_(None)))
         .options(
             selectinload(Project.screenshots),
             selectinload(Project.decks).selectinload(Deck.slides),
@@ -86,9 +96,11 @@ async def list_projects(db: AsyncSession = Depends(get_db)) -> list[ProjectListI
 async def create_project(
     payload: ProjectCreate,
     db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_current_user),
 ) -> ProjectDetail:
     project = Project(
         id=str(uuid4()),
+        owner_id=current_user.id,
         name=payload.name.strip(),
         slug=slugify(payload.name),
         pitch=payload.pitch.strip(),
@@ -97,13 +109,17 @@ async def create_project(
     )
     db.add(project)
     await db.commit()
-    full = await _load_full_project(db, project.id)
+    full = await _load_full_project(db, project.id, current_user.id)
     return serialize_project_detail(full)
 
 
 @router.get("/{project_id}", response_model=ProjectDetail)
-async def get_project(project_id: str, db: AsyncSession = Depends(get_db)) -> ProjectDetail:
-    full = await _load_full_project(db, project_id)
+async def get_project(
+    project_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_current_user),
+) -> ProjectDetail:
+    full = await _load_full_project(db, project_id, current_user.id)
     return serialize_project_detail(full)
 
 
@@ -112,8 +128,9 @@ async def update_project(
     project_id: str,
     payload: ProjectUpdate,
     db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_current_user),
 ) -> ProjectDetail:
-    project = await _load_full_project(db, project_id)
+    project = await _load_full_project(db, project_id, current_user.id)
     if payload.name is not None:
         project.name = payload.name.strip()
         project.slug = slugify(project.name)
@@ -122,17 +139,22 @@ async def update_project(
     if payload.category is not None:
         project.category = payload.category.strip() or "Productivity"
     await db.commit()
-    refreshed = await _load_full_project(db, project_id)
+    refreshed = await _load_full_project(db, project_id, current_user.id)
     return serialize_project_detail(refreshed)
 
 
 @router.post("/{project_id}/duplicate", response_model=ProjectDetail, status_code=status.HTTP_201_CREATED)
-async def duplicate_project(project_id: str, db: AsyncSession = Depends(get_db)) -> ProjectDetail:
-    src = await _load_full_project(db, project_id)
+async def duplicate_project(
+    project_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_current_user),
+) -> ProjectDetail:
+    src = await _load_full_project(db, project_id, current_user.id)
     new_project_id = str(uuid4())
     new_name = f"{src.name} (Copy)"
     cloned = Project(
         id=new_project_id,
+        owner_id=current_user.id,
         name=new_name,
         slug=slugify(new_name),
         pitch=src.pitch,
@@ -157,6 +179,7 @@ async def duplicate_project(project_id: str, db: AsyncSession = Depends(get_db))
                 height=shot.height,
                 sort_order=shot.sort_order,
                 user_hint=shot.user_hint,
+                edge_profile_json=shot.edge_profile_json or json.dumps(inspect_screenshot_edges(new_rel_path)),
                 version=1,
             )
         )
@@ -194,6 +217,7 @@ async def duplicate_project(project_id: str, db: AsyncSession = Depends(get_db))
             Deck(
                 id=new_deck_id,
                 project_id=new_project_id,
+                name=deck.name,
                 language=deck.language,
                 canvas_preset=deck.canvas_preset,
                 tone=deck.tone,
@@ -235,13 +259,17 @@ async def duplicate_project(project_id: str, db: AsyncSession = Depends(get_db))
 
 
 @router.delete("/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_project(project_id: str, db: AsyncSession = Depends(get_db)) -> None:
+async def delete_project(
+    project_id: str,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+) -> None:
     project = await db.get(Project, project_id)
     if project is None:
         raise HTTPException(status_code=404, detail="Project not found.")
     await db.delete(project)
     await db.commit()
-    delete_project_storage(project_id)
+    background_tasks.add_task(delete_project_storage, project_id)
 
 
 @router.post("/{project_id}/screenshots", response_model=ScreenshotUploadResponse)
@@ -270,6 +298,7 @@ async def upload_screenshots(
             raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
         hint_val = hints[idx].strip() if hints and idx < len(hints) else ""
+        edge_profile = inspect_screenshot_edges(rel_path)
         shot = Screenshot(
             id=str(uuid4()),
             project_id=project_id,
@@ -279,6 +308,7 @@ async def upload_screenshots(
             height=height,
             sort_order=next_order + idx,
             user_hint=hint_val,
+            edge_profile_json=json.dumps(edge_profile),
             version=1,
         )
         db.add(shot)
@@ -320,6 +350,7 @@ async def update_screenshot(
 async def replace_screenshot(
     project_id: str,
     screenshot_id: str,
+    background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     db: AsyncSession = Depends(get_db),
 ) -> ScreenshotUploadResponse:
@@ -339,6 +370,7 @@ async def replace_screenshot(
     shot.original_filename = orig_name
     shot.width = width
     shot.height = height
+    shot.edge_profile_json = json.dumps(inspect_screenshot_edges(rel_path))
     shot.version += 1
 
     await db.flush()
@@ -347,7 +379,7 @@ async def replace_screenshot(
     await db.refresh(shot)
 
     if old_path != rel_path:
-        delete_storage_file(old_path)
+        background_tasks.add_task(delete_storage_file, old_path)
 
     return ScreenshotUploadResponse(
         screenshots=[serialize_screenshot(shot)],
@@ -359,6 +391,7 @@ async def replace_screenshot(
 async def delete_screenshot(
     project_id: str,
     screenshot_id: str,
+    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
 ) -> None:
     project = await db.get(Project, project_id)
@@ -371,4 +404,4 @@ async def delete_screenshot(
     await db.flush()
     await _refresh_project_palette(db, project)
     await db.commit()
-    delete_storage_file(old_path)
+    background_tasks.add_task(delete_storage_file, old_path)

@@ -23,8 +23,26 @@ from app.schemas.project import (
     ProjectDetail,
     ProjectListItem,
     ProjectPreviewThumb,
+    ScreenshotEdgeProfile,
     ScreenshotRead,
 )
+from app.services.storage import inspect_screenshot_edges
+
+
+def _parse_edge_profile(item: Screenshot) -> ScreenshotEdgeProfile:
+    raw = (getattr(item, "edge_profile_json", "") or "").strip()
+    if raw and raw != "{}":
+        try:
+            data = json.loads(raw)
+            if isinstance(data, dict) and "top_bg_hex" in data and "action_bar_crop_pct" in data:
+                return ScreenshotEdgeProfile.model_validate(data)
+        except Exception:
+            pass
+    try:
+        computed = inspect_screenshot_edges(item.file_path)
+        return ScreenshotEdgeProfile.model_validate(computed)
+    except Exception:
+        return ScreenshotEdgeProfile()
 
 
 def serialize_screenshot(item: Screenshot) -> ScreenshotRead:
@@ -37,6 +55,7 @@ def serialize_screenshot(item: Screenshot) -> ScreenshotRead:
         height=item.height,
         sort_order=item.sort_order,
         user_hint=item.user_hint,
+        edge_profile=_parse_edge_profile(item),
         version=item.version,
         created_at=item.created_at,
     )
@@ -68,6 +87,7 @@ def serialize_deck(deck: Deck) -> DeckRead:
     return DeckRead(
         id=deck.id,
         project_id=deck.project_id,
+        name=deck.name or "",
         language=deck.language,
         canvas_preset=cast(CanvasPreset, deck.canvas_preset),
         tone=deck.tone,
@@ -128,6 +148,7 @@ def serialize_project_list_item(project: Project) -> ProjectListItem:
         deck_summaries.append(
             DeckSummary(
                 id=deck.id,
+                name=deck.name or "",
                 language=deck.language,
                 canvas_preset=cast(CanvasPreset, deck.canvas_preset),
                 slide_count=len(deck.slides),

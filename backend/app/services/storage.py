@@ -16,7 +16,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 
 from app.config import get_settings
 from app.services.s3_client import StorageError, get_s3_client
-from app.services.settings_service import get_effective_s3_config
+from app.services.settings_service import get_effective_s3_config, is_s3_storage_enabled
 
 ALLOWED_FORMATS: dict[str, str] = {
     "PNG": "png",
@@ -57,8 +57,8 @@ def ensure_local_asset_file(relative_path: str) -> Path:
     if target.is_file():
         return target
 
-    s3_cfg, _ = get_effective_s3_config()
-    if s3_cfg.is_configured:
+    s3_active, s3_cfg = is_s3_storage_enabled()
+    if s3_active:
         raw_bytes = get_s3_client(s3_cfg).get_object(relative_path)
         if raw_bytes is not None:
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -123,8 +123,8 @@ async def save_uploaded_image(
     dest.write_bytes(raw_bytes)
     rel_path = dest.relative_to(settings.storage_root.resolve()).as_posix()
 
-    s3_cfg, _ = get_effective_s3_config()
-    if s3_cfg.is_configured:
+    s3_active, s3_cfg = is_s3_storage_enabled()
+    if s3_active:
         content_type = CONTENT_TYPES.get(f".{ext}", "application/octet-stream")
         try:
             await asyncio.to_thread(get_s3_client(s3_cfg).put_object, rel_path, raw_bytes, content_type)
@@ -150,8 +150,8 @@ def save_generated_image_bytes(
     dest.write_bytes(raw_bytes)
     rel_path = dest.relative_to(settings.storage_root.resolve()).as_posix()
 
-    s3_cfg, _ = get_effective_s3_config()
-    if s3_cfg.is_configured:
+    s3_active, s3_cfg = is_s3_storage_enabled()
+    if s3_active:
         content_type = CONTENT_TYPES.get(f".{ext}", "application/octet-stream")
         try:
             get_s3_client(s3_cfg).put_object(rel_path, raw_bytes, content_type)
@@ -170,8 +170,8 @@ def delete_storage_file(relative_path: str) -> None:
     if target.is_file():
         target.unlink(missing_ok=True)
 
-    s3_cfg, _ = get_effective_s3_config()
-    if s3_cfg.is_configured:
+    s3_active, s3_cfg = is_s3_storage_enabled()
+    if s3_active:
         get_s3_client(s3_cfg).delete_object(relative_path)
 
 
@@ -181,8 +181,8 @@ def delete_project_storage(project_id: str) -> None:
     if project_dir.is_relative_to(settings.storage_root.resolve()) and project_dir.exists():
         shutil.rmtree(project_dir, ignore_errors=True)
 
-    s3_cfg, _ = get_effective_s3_config()
-    if s3_cfg.is_configured:
+    s3_active, s3_cfg = is_s3_storage_enabled()
+    if s3_active:
         get_s3_client(s3_cfg).delete_prefix(f"projects/{project_id}")
 
 
@@ -198,8 +198,8 @@ def copy_storage_file(source_rel_path: str, dest_project_id: str, subfolder: str
     shutil.copy2(src, dest)
     new_rel = dest.relative_to(settings.storage_root.resolve()).as_posix()
 
-    s3_cfg, _ = get_effective_s3_config()
-    if s3_cfg.is_configured:
+    s3_active, s3_cfg = is_s3_storage_enabled()
+    if s3_active:
         content_type = CONTENT_TYPES.get(dest.suffix.lower(), "application/octet-stream")
         get_s3_client(s3_cfg).put_object(new_rel, dest.read_bytes(), content_type)
 
@@ -351,3 +351,170 @@ def downscale_for_vision(relative_path: str, max_height: int = 1024, quality: in
         buf = io.BytesIO()
         rgb.save(buf, format="JPEG", quality=quality, optimize=True)
         return buf.getvalue()
+
+
+def _row_color_stats(rgb: Image.Image, y: int) -> tuple[tuple[int, int, int], float]:
+    """Sample full-width band (3%-97%) of row y so far-left clock & far-right battery icons are always captured."""
+    w, _h = rgb.size
+    x_start = int(w * 0.03)
+    x_end = max(x_start + 1, int(w * 0.97))
+    buckets: dict[tuple[int, int, int], list[tuple[int, int, int]]] = {}
+    samples: list[tuple[int, int, int]] = []
+    for x in range(x_start, x_end):
+        px = rgb.getpixel((x, y))
+        rgb_t = (int(px[0]), int(px[1]), int(px[2]))
+        samples.append(rgb_t)
+        key = (rgb_t[0] // 16, rgb_t[1] // 16, rgb_t[2] // 16)
+        buckets.setdefault(key, []).append(rgb_t)
+
+    if not samples:
+        return (255, 255, 255), 1.0
+
+    best_group = max(buckets.values(), key=len)
+    dom = (
+        round(sum(p[0] for p in best_group) / len(best_group)),
+        round(sum(p[1] for p in best_group) / len(best_group)),
+        round(sum(p[2] for p in best_group) / len(best_group)),
+    )
+    uniform = sum(1 for p in samples if _color_distance(p, dom) <= 22.0) / float(len(samples))
+    return dom, uniform
+
+
+def inspect_screenshot_edges(
+    relative_path: str,
+    ai_top_crop_pct: float | None = None,
+    ai_bottom_crop_pct: float | None = None,
+    ai_action_bar_crop_pct: float | None = None,
+    ai_action_bar_title: str = "",
+    ai_action_bar_has_back: bool = False,
+) -> dict[str, object]:
+    """Analyze OS status/nav bars + Action Bar geometry and sample exact seam background colors."""
+    clean_title = (ai_action_bar_title or "").strip()[:32]
+    if has_transparent_corners(relative_path):
+        return {
+            "top_bg_hex": "#0F172A",
+            "bottom_bg_hex": "#0F172A",
+            "top_status_crop_pct": 0.0,
+            "bottom_nav_crop_pct": 0.0,
+            "action_bar_crop_pct": 0.0,
+            "action_bar_title": "",
+            "action_bar_has_back": False,
+            "is_preframed": True,
+        }
+
+    try:
+        path = ensure_local_asset_file(relative_path)
+        if not path.is_file():
+            raise FileNotFoundError(relative_path)
+        with Image.open(path) as img:
+            transposed = ImageOps.exif_transpose(img).convert("RGB")
+            orig_w, orig_h = transposed.size
+            target_w = min(orig_w, 320)
+            ratio = target_w / float(max(1, orig_w))
+            target_h = max(16, int(round(orig_h * ratio)))
+            rgb = transposed.resize((target_w, target_h), Image.Resampling.BILINEAR)
+    except Exception:
+        return {
+            "top_bg_hex": "#FFFFFF",
+            "bottom_bg_hex": "#FFFFFF",
+            "top_status_crop_pct": 0.0,
+            "bottom_nav_crop_pct": 0.0,
+            "action_bar_crop_pct": 0.0,
+            "action_bar_title": "",
+            "action_bar_has_back": False,
+            "is_preframed": False,
+        }
+
+    w, h = rgb.size
+    is_portrait = (h / float(max(1, w))) >= 1.55
+
+    # 1. Determine top OS status bar crop % (detecting both contrasting & same-color edge-to-edge status bars)
+    if ai_top_crop_pct is not None:
+        top_crop_pct = max(0.0, min(7.5, float(ai_top_crop_pct)))
+    elif is_portrait:
+        scan_top = max(4, int(round(0.044 * h)))
+        top_stats = [_row_color_stats(rgb, y) for y in range(scan_top)]
+        avg_uniform = sum(u for _c, u in top_stats) / float(len(top_stats))
+        glyph_start = min(len(top_stats) - 1, max(1, int(round(0.004 * h))))
+        min_uniform = min(u for _c, u in top_stats[glyph_start:])
+        base_top_dom = top_stats[0][0]
+        if avg_uniform >= 0.72 and min_uniform <= 0.988:
+            scan_limit = min(h - 1, int(round(0.056 * h)))
+            detected_end = int(round(0.044 * h))
+            seen_quiet = 0
+            saw_glyph = False
+            for y in range(max(2, int(round(0.012 * h))), scan_limit):
+                dom, u = _row_color_stats(rgb, y)
+                if y >= int(round(0.028 * h)) and _color_distance(dom, base_top_dom) > 25.0:
+                    detected_end = y
+                    break
+                if u < 0.988:
+                    saw_glyph = True
+                    seen_quiet = 0
+                elif saw_glyph and y >= int(round(0.036 * h)) and u >= 0.992:
+                    seen_quiet += 1
+                    if seen_quiet >= 2:
+                        detected_end = y
+                        break
+            top_crop_pct = round((detected_end / float(h)) * 100.0, 2)
+        else:
+            top_crop_pct = 0.0
+    else:
+        top_crop_pct = 0.0
+
+    # 2. Determine bottom OS navigation bar crop % (solid bar OR transparent gesture/nav pill)
+    if ai_bottom_crop_pct is not None:
+        bottom_crop_pct = max(0.0, min(7.5, float(ai_bottom_crop_pct)))
+    elif is_portrait:
+        bot_start = max(0, int(round(0.962 * h)))
+        bot_stats = [_row_color_stats(rgb, y) for y in range(bot_start, h)]
+        bot_uniform = sum(u for _c, u in bot_stats) / float(max(1, len(bot_stats)))
+        bot_min_uniform = min(u for _c, u in bot_stats)
+        bot_dom = bot_stats[-1][0]
+        content_dom, _cu = _row_color_stats(rgb, max(0, int(round(0.925 * h))))
+        quiet_gap_stats = [_row_color_stats(rgb, y) for y in range(max(0, int(round(0.945 * h))), bot_start)]
+        avg_gap_uniform = (
+            sum(u for _c, u in quiet_gap_stats) / float(len(quiet_gap_stats))
+            if quiet_gap_stats
+            else 0.0
+        )
+
+        if bot_uniform >= 0.78 and _color_distance(bot_dom, content_dom) > 25.0:
+            edge_y = bot_start
+            for y in range(h - 2, max(0, int(round(0.935 * h))), -1):
+                dom, _u = _row_color_stats(rgb, y)
+                if _color_distance(dom, bot_dom) > 25.0:
+                    edge_y = y + 1
+                    break
+            bottom_crop_pct = round(((h - edge_y) / float(h)) * 100.0, 2)
+        elif avg_gap_uniform >= 0.99 and 0.80 <= bot_min_uniform <= 0.988:
+            bottom_crop_pct = 3.8
+        else:
+            bottom_crop_pct = 0.0
+    else:
+        bottom_crop_pct = 0.0
+
+    top_crop_pct = max(0.0, min(7.5, top_crop_pct))
+    bottom_crop_pct = max(0.0, min(7.5, bottom_crop_pct))
+    action_crop_pct = (
+        max(0.0, min(16.0, float(ai_action_bar_crop_pct)))
+        if ai_action_bar_crop_pct is not None
+        else 0.0
+    )
+
+    # Sample exact background colors just inside the cropped Action Bar & Bottom edges for seamless join
+    top_sample_y = min(h - 1, int(round((top_crop_pct / 100.0) * h)) + 2)
+    bot_sample_y = max(0, h - 1 - int(round((bottom_crop_pct / 100.0) * h)) - 2)
+    top_dom, _ = _row_color_stats(rgb, top_sample_y)
+    bot_dom, _ = _row_color_stats(rgb, bot_sample_y)
+
+    return {
+        "top_bg_hex": f"#{top_dom[0]:02X}{top_dom[1]:02X}{top_dom[2]:02X}",
+        "bottom_bg_hex": f"#{bot_dom[0]:02X}{bot_dom[1]:02X}{bot_dom[2]:02X}",
+        "top_status_crop_pct": round(top_crop_pct, 2),
+        "bottom_nav_crop_pct": round(bottom_crop_pct, 2),
+        "action_bar_crop_pct": round(action_crop_pct, 2),
+        "action_bar_title": clean_title,
+        "action_bar_has_back": bool(ai_action_bar_has_back),
+        "is_preframed": False,
+    }

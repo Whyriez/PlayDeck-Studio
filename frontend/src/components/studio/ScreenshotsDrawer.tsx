@@ -48,9 +48,15 @@ export function ScreenshotsDrawer({ open, onClose }: ScreenshotsDrawerProps) {
   };
 
   const handleDelete = async (screenshotId: string) => {
-    await api.deleteScreenshot(project.id, screenshotId);
-    const refreshed = await api.getProject(project.id);
-    removeScreenshotFromProject(screenshotId, refreshed.extracted_palette);
+    removeScreenshotFromProject(screenshotId, project.extracted_palette);
+    try {
+      await api.deleteScreenshot(project.id, screenshotId);
+    } catch {
+      const refreshed = await api.getProject(project.id).catch(() => null);
+      if (refreshed) {
+        useStudioStore.getState().setProject(refreshed);
+      }
+    }
   };
 
   const handleApplyPaletteToTheme = () => {

@@ -208,3 +208,167 @@ def test_auto_detect_preframed_transparent_screenshots_and_override(client: Test
         )
     completed2 = [line for line in resp2.text.splitlines() if line.startswith("data: ") and '"deck"' in line][0]
     assert json.loads(completed2.removeprefix("data: "))["deck"]["theme"]["device_frame"] == "clay_light"
+
+
+def test_deck_auto_name_rename_delete_and_legacy_sqlite_migration(
+    client: TestClient, tmp_path
+) -> None:
+    import sqlite3
+
+    from app.database import _ensure_sqlite_columns
+
+    # Verify idempotent SQLite migration adds `name` column to legacy `decks` table
+    legacy_db = tmp_path / "legacy.db"
+    conn = sqlite3.connect(legacy_db)
+    try:
+        conn.execute(
+            "CREATE TABLE decks (id VARCHAR(36) PRIMARY KEY, project_id VARCHAR(36) NOT NULL, language VARCHAR(16) NOT NULL)"
+        )
+        conn.execute("INSERT INTO decks (id, project_id, language) VALUES ('d1', 'p1', 'id')")
+        conn.commit()
+    finally:
+        conn.close()
+
+    from sqlalchemy import create_engine
+
+    sync_eng = create_engine(f"sqlite:///{legacy_db.as_posix()}")
+    with sync_eng.begin() as sconn:
+        _ensure_sqlite_columns(sconn)
+        _ensure_sqlite_columns(sconn)  # safe on repeat call
+        cols = {row[1] for row in sconn.exec_driver_sql("PRAGMA table_info(decks)").fetchall()}
+        assert "name" in cols
+    sync_eng.dispose()
+
+    # Verify sequential auto-naming, rename via PATCH, and delete while preserving screenshots
+    proj = client.post("/api/projects", json={"name": "DeckMgmtApp", "pitch": "Deck test"}).json()
+    pid = proj["id"]
+    client.post(
+        f"/api/projects/{pid}/screenshots",
+        files=[
+            ("files", ("s1.png", make_png_bytes(), "image/png")),
+            ("files", ("s2.png", make_png_bytes(), "image/png")),
+        ],
+    )
+
+    with patch("app.routers.decks.analyze_project_for_deck", new=AsyncMock(return_value=_mock_blueprint())):
+        r1 = client.post(f"/api/projects/{pid}/analyze", json={"language": "id", "background_mode": "soft_mesh"})
+        r2 = client.post(f"/api/projects/{pid}/analyze", json={"language": "id", "background_mode": "soft_mesh"})
+
+    d1 = json.loads([l for l in r1.text.splitlines() if l.startswith("data: ") and '"deck"' in l][0].removeprefix("data: "))["deck"]
+    d2 = json.loads([l for l in r2.text.splitlines() if l.startswith("data: ") and '"deck"' in l][0].removeprefix("data: "))["deck"]
+    assert d1["name"] == "Deck 1 · ID"
+    assert d2["name"] == "Deck 2 · ID"
+
+    patched = client.patch(f"/api/decks/{d2['id']}", json={"name": "Play Store Dark"})
+    assert patched.status_code == 200
+    assert patched.json()["name"] == "Play Store Dark"
+
+    deleted = client.delete(f"/api/decks/{d1['id']}")
+    assert deleted.status_code == 204
+
+    detail = client.get(f"/api/projects/{pid}").json()
+    assert len(detail["decks"]) == 1
+    assert detail["decks"][0]["id"] == d2["id"]
+    assert detail["decks"][0]["name"] == "Play Store Dark"
+    assert len(detail["screenshots"]) == 2
+
+
+def test_smart_frame_fit_edge_profiler_and_ios_frame(client: TestClient) -> None:
+    import io
+
+    from PIL import Image, ImageDraw
+
+    from app.schemas.ai import AIScreenBarDetection
+
+    def make_android_raw_png() -> bytes:
+        # 360x800 portrait screenshot:
+        # Top 4% (y=0..31): dark status bar (#1E1B4B) with tiny white clock/battery marks
+        # Action bar (y=32..110): crisp white (#FFFFFF)
+        # Body (y=111..763): light slate (#F8FAFC)
+        # Bottom 4.5% (y=764..799): solid black Android nav bar (#000000)
+        im = Image.new("RGB", (360, 800), (248, 250, 252))
+        draw = ImageDraw.Draw(im)
+        draw.rectangle([(0, 0), (359, 31)], fill=(30, 27, 75))
+        draw.rectangle([(60, 12), (96, 18)], fill=(255, 255, 255))
+        draw.rectangle([(270, 12), (305, 18)], fill=(255, 255, 255))
+        draw.rectangle([(0, 32), (359, 110)], fill=(255, 255, 255))
+        draw.rectangle([(0, 764), (359, 799)], fill=(0, 0, 0))
+        buf = io.BytesIO()
+        im.save(buf, format="PNG")
+        return buf.getvalue()
+
+    def make_same_color_edge_to_edge_android_png() -> bytes:
+        # 360x800 portrait screenshot with same-color white status bar + white Action Bar:
+        # Clock sits at x=5..12% and battery sits at x=88..95% (rows y=10..22)
+        im = Image.new("RGB", (360, 800), (255, 255, 255))
+        draw = ImageDraw.Draw(im)
+        draw.rectangle([(18, 10), (44, 22)], fill=(15, 23, 42))
+        draw.rectangle([(316, 10), (344, 22)], fill=(15, 23, 42))
+        draw.rectangle([(0, 110), (359, 760)], fill=(248, 250, 252))
+        buf = io.BytesIO()
+        im.save(buf, format="PNG")
+        return buf.getvalue()
+
+    proj = client.post("/api/projects", json={"name": "AndroidToiOS", "pitch": "Smart Frame Test"}).json()
+    pid = proj["id"]
+    up = client.post(
+        f"/api/projects/{pid}/screenshots",
+        files=[
+            ("files", ("android.png", make_android_raw_png(), "image/png")),
+            ("files", ("android_white_edge.png", make_same_color_edge_to_edge_android_png(), "image/png")),
+        ],
+    )
+    assert up.status_code == 200
+    shots = up.json()["screenshots"]
+    profile = shots[0]["edge_profile"]
+    edge_profile_2 = shots[1]["edge_profile"]
+    assert profile["is_preframed"] is False
+    assert profile["top_status_crop_pct"] >= 3.0
+    assert profile["bottom_nav_crop_pct"] >= 3.0
+    # Same-color edge-to-edge Android clock/battery (far left & far right) must also be detected!
+    assert edge_profile_2["top_status_crop_pct"] >= 2.8
+    # Seam color must sample the white Action Bar right below the cropped status bar
+    assert profile["top_bg_hex"] == "#FFFFFF"
+
+    # Analyze with explicit ios_titanium frame + blueprint OS bar & Action Bar detection
+    mock_bp = _mock_blueprint()
+    mock_bp.screen_bars = [
+        AIScreenBarDetection(
+            screenshot_index=0,
+            has_top_status_bar=True,
+            top_crop_pct=4.0,
+            has_bottom_nav_bar=True,
+            bottom_crop_pct=4.5,
+            action_bar_crop_pct=10.8,
+            action_bar_title="Secrely",
+            action_bar_has_back=True,
+        )
+    ]
+    with patch("app.routers.decks.analyze_project_for_deck", new=AsyncMock(return_value=mock_bp)):
+        res = client.post(
+            f"/api/projects/{pid}/analyze",
+            json={
+                "language": "id",
+                "background_mode": "soft_mesh",
+                "device_frame_override": "ios_titanium",
+                "smart_frame_fit": True,
+            },
+        )
+    assert res.status_code == 200
+    completed = [l for l in res.text.splitlines() if l.startswith("data: ") and '"deck"' in l][0]
+    deck_data = json.loads(completed.removeprefix("data: "))["deck"]
+    assert deck_data["theme"]["device_frame"] == "ios_titanium"
+    assert deck_data["theme"]["smart_frame_fit"] is True
+
+    proj_after = client.get(f"/api/projects/{pid}").json()
+    first_edge = proj_after["screenshots"][0]["edge_profile"]
+    assert first_edge["action_bar_crop_pct"] == 10.8
+    assert first_edge["action_bar_title"] == "Secrely"
+    assert first_edge["action_bar_has_back"] is True
+
+    # Verify /smart-frame-fit endpoint calibrates & persists profiles cleanly
+    cal_res = client.post(f"/api/projects/{pid}/smart-frame-fit")
+    assert cal_res.status_code == 200
+    calibrated = cal_res.json()
+    assert len(calibrated) == 2
+    assert calibrated[0]["edge_profile"]["top_bg_hex"] == "#FFFFFF"

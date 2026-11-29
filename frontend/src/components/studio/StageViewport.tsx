@@ -79,7 +79,7 @@ export function StageViewport({
                 style={{
                   width: `${stripWidth}px`,
                   height: `${stripHeight}px`,
-                  outline: isSelected ? '3px solid var(--accent-focus)' : '1px solid var(--border-strong)',
+                  outline: isSelected ? '2.5px solid var(--accent-focus)' : '1px solid var(--border-strong)',
                 }}
               >
                 <div
@@ -252,8 +252,8 @@ export function StageViewport({
           title="Toggle Play Store Safe-Zone Overlay"
           className="h-6 px-2 rounded-full text-[11px] font-medium flex items-center gap-1 cursor-pointer"
           style={{
-            backgroundColor: showSafeZones ? 'var(--accent-focus-soft)' : 'transparent',
-            color: showSafeZones ? 'var(--accent-focus)' : 'var(--text-secondary)',
+            backgroundColor: showSafeZones ? 'var(--accent-signal-soft)' : 'transparent',
+            color: showSafeZones ? 'var(--accent-signal)' : 'var(--text-secondary)',
           }}
         >
           <ShieldAlert size={12} />

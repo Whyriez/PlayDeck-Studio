@@ -17,6 +17,7 @@ class ProviderStatus(BaseModel):
 
 
 class S3StorageStatus(BaseModel):
+    mode: Literal["local", "s3"] = "local"
     configured: bool
     source: Literal["db", "env", "none"]
     masked_access_key: str = ""
@@ -40,6 +41,7 @@ class ProvidersUpdateRequest(BaseModel):
     cloudflare_account_id: Optional[str] = None
     cloudflare_api_token: Optional[str] = None
     cloudflare_image_model: Optional[str] = None
+    storage_mode: Optional[Literal["local", "s3", "auto"]] = None
     aws_access_key_id: Optional[str] = None
     aws_secret_access_key: Optional[str] = None
     aws_default_region: Optional[str] = None

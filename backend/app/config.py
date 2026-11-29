@@ -37,7 +37,8 @@ class Settings(BaseSettings):
     cloudflare_api_token: str = Field(default="")
     cloudflare_image_model: str = Field(default="@cf/black-forest-labs/flux-1-schnell")
 
-    # 3. S3-Compatible Object Storage (Qinpanel / MinIO / AWS S3)
+    # 3. Asset Storage Backend ("auto", "local", or "s3")
+    storage_mode: str = Field(default="auto")
     aws_access_key_id: str = Field(default="")
     aws_secret_access_key: str = Field(default="")
     aws_default_region: str = Field(default="us-east-1")

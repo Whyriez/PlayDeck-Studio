@@ -31,6 +31,7 @@ SETTING_KEYS = {
     "cloudflare_account_id",
     "cloudflare_api_token",
     "cloudflare_image_model",
+    "storage_mode",
     "aws_access_key_id",
     "aws_secret_access_key",
     "aws_default_region",
@@ -145,6 +146,28 @@ def get_effective_s3_config() -> tuple[S3Config, Literal["db", "env", "none"]]:
     return cfg, source
 
 
+def get_effective_storage_mode() -> Literal["local", "s3"]:
+    """Resolve active storage backend ('local' or 's3'), honoring explicit DB/env override."""
+    db_mode = _db_settings_cache.get("storage_mode", "").strip().lower()
+    env_mode = (get_settings().storage_mode or "auto").strip().lower()
+    raw_mode = db_mode or env_mode
+
+    if raw_mode == "local":
+        return "local"
+    if raw_mode == "s3":
+        return "s3"
+
+    s3_cfg, _ = get_effective_s3_config()
+    return "s3" if s3_cfg.is_configured else "local"
+
+
+def is_s3_storage_enabled() -> tuple[bool, S3Config]:
+    """Return whether S3 object storage should be used for runtime reads/writes."""
+    s3_cfg, _ = get_effective_s3_config()
+    mode = get_effective_storage_mode()
+    return (mode == "s3" and s3_cfg.is_configured), s3_cfg
+
+
 async def get_effective_provider_config(db: AsyncSession) -> EffectiveProviderConfig:
     env = get_settings()
     db_map = await _load_db_settings(db)
@@ -219,6 +242,7 @@ async def get_masked_providers_status(db: AsyncSession) -> ProvidersResponse:
             else [],
         ),
         s3=S3StorageStatus(
+            mode=get_effective_storage_mode(),
             configured=s3_cfg.is_configured,
             source=s3_source,
             masked_access_key="" if is_placeholder_secret(s3_cfg.access_key_id) else mask_secret(s3_cfg.access_key_id),
@@ -239,6 +263,7 @@ async def update_provider_settings(db: AsyncSession, payload: ProvidersUpdateReq
 
     if payload.clear_s3_db_keys:
         for s3_key in (
+            "storage_mode",
             "aws_access_key_id",
             "aws_secret_access_key",
             "aws_default_region",

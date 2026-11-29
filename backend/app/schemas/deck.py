@@ -19,6 +19,7 @@ from app.schemas.ai import (
 
 CanvasPreset = Literal["phone_1080x1920", "phone_1080x2160", "tablet_1920x1200"]
 TextAlign = Literal["left", "center", "right"]
+StatusBarStyle = Literal["auto", "ios", "android", "none"]
 
 
 class DeckTheme(BaseModel):
@@ -34,6 +35,12 @@ class DeckTheme(BaseModel):
     background_mode: BackgroundMode = "aurora_waves"
     decor_style: DecorStyle = "editorial_glow"
     pattern_opacity: float = Field(default=0.14, ge=0.0, le=1.0)
+    smart_frame_fit: bool = True
+    status_bar_style: StatusBarStyle = "auto"
+    ios_navbar_adapt: bool = False
+    extra_top_pad_pct: float = Field(default=0.0, ge=0.0, le=6.0)
+    top_crop_adjust_pct: float = Field(default=0.0, ge=-5.0, le=8.0)
+    bottom_crop_adjust_pct: float = Field(default=0.0, ge=-5.0, le=8.0)
 
 
 class SlideConfig(BaseModel):
@@ -53,6 +60,9 @@ class SlideConfig(BaseModel):
     bg_scrim_opacity: float = Field(default=0.35, ge=0.0, le=0.9)
     bg_blur_px: int = Field(default=0, ge=0, le=32)
     theme_override: Optional[DeckTheme] = None
+    ios_nav_title: str = ""
+    ios_nav_has_back: Optional[bool] = None
+    ios_nav_crop_pct: Optional[float] = Field(default=None, ge=0.0, le=18.0)
 
 
 class FeatureGraphicConfig(BaseModel):
@@ -113,6 +123,7 @@ class SlideUpdate(BaseModel):
 class DeckRead(BaseModel):
     id: str
     project_id: str
+    name: str = ""
     language: str
     canvas_preset: CanvasPreset
     tone: str
@@ -127,6 +138,7 @@ class DeckRead(BaseModel):
 
 class DeckSummary(BaseModel):
     id: str
+    name: str = ""
     language: str
     canvas_preset: CanvasPreset
     slide_count: int
@@ -135,6 +147,7 @@ class DeckSummary(BaseModel):
 
 
 class DeckUpdate(BaseModel):
+    name: Optional[str] = Field(default=None, max_length=120)
     language: Optional[str] = None
     canvas_preset: Optional[CanvasPreset] = None
     tone: Optional[str] = None
@@ -149,6 +162,7 @@ class ReorderSlidesRequest(BaseModel):
 
 
 class AnalyzeDeckRequest(BaseModel):
+    name: Optional[str] = Field(default=None, max_length=120)
     language: str = "id"
     canvas_preset: CanvasPreset = "phone_1080x1920"
     tone: str = "clean_professional"
@@ -157,6 +171,7 @@ class AnalyzeDeckRequest(BaseModel):
     include_feature_graphic: bool = True
     custom_brand_hex: Optional[str] = None
     device_frame_override: Optional[DeviceFrame] = None
+    smart_frame_fit: bool = True
 
 
 class TranslateDeckRequest(BaseModel):

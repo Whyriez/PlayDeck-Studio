@@ -37,7 +37,7 @@ export function PlayStorePreview({
             type="checkbox"
             checked={showBanner}
             onChange={(e) => setShowBanner(e.target.checked)}
-            className="accent-[#0D9488]"
+            className="cursor-pointer"
           />
           Show Feature Graphic
         </label>

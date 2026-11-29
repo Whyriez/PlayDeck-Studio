@@ -7,6 +7,8 @@ import {
 import type {
   AnalyzeDeckPayload,
   AnalyzeProgressEvent,
+  AuthStatusResponse,
+  AuthTokenResponse,
   Deck,
   GeneratedAsset,
   ProjectDetail,
@@ -19,6 +21,56 @@ import type {
   Slide,
   SlideCopyOption,
 } from '../types/studio';
+
+const AUTH_TOKEN_KEY = 'playdeck_auth_token';
+const unauthorizedListeners = new Set<() => void>();
+
+export function getAuthToken(): string | null {
+  try {
+    return window.localStorage.getItem(AUTH_TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setAuthToken(token: string): void {
+  try {
+    window.localStorage.setItem(AUTH_TOKEN_KEY, token);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function clearAuthToken(): void {
+  try {
+    window.localStorage.removeItem(AUTH_TOKEN_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function subscribeUnauthorized(cb: () => void): () => void {
+  unauthorizedListeners.add(cb);
+  return () => {
+    unauthorizedListeners.delete(cb);
+  };
+}
+
+function notifyUnauthorized(): void {
+  clearAuthToken();
+  for (const listener of unauthorizedListeners) {
+    listener();
+  }
+}
+
+function buildAuthHeaders(existing?: HeadersInit): Headers {
+  const headers = new Headers(existing);
+  const token = getAuthToken();
+  if (token && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+  return headers;
+}
 
 interface ApiErrorShape {
   error?: {
@@ -33,7 +85,10 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   const targetUrl = buildApiUrl(url);
   let resp: Response;
   try {
-    resp = await fetch(targetUrl, init);
+    resp = await fetch(targetUrl, {
+      ...init,
+      headers: buildAuthHeaders(init?.headers),
+    });
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Unable to reach backend';
     markBackendDisconnected(msg);
@@ -41,6 +96,9 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   }
   markBackendConnected();
   if (!resp.ok) {
+    if (resp.status === 401 && url !== '/api/auth/login' && url !== '/api/auth/setup') {
+      notifyUnauthorized();
+    }
     let message = `Request failed (${resp.status})`;
     try {
       const data = (await resp.json()) as ApiErrorShape;
@@ -71,6 +129,31 @@ export function extractFilesFromDataTransfer(dt: DataTransfer | null): File[] {
 }
 
 export const api = {
+  getAuthStatus: () => requestJson<AuthStatusResponse>('/api/auth/status'),
+
+  setupInitialAdmin: (payload: { username: string; password: string }) =>
+    requestJson<AuthTokenResponse>('/api/auth/setup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  login: (payload: { username: string; password: string }) =>
+    requestJson<AuthTokenResponse>('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  logout: () => requestJson<void>('/api/auth/logout', { method: 'POST' }),
+
+  changePassword: (payload: { current_password: string; new_password: string }) =>
+    requestJson<{ ok: boolean; message: string }>('/api/auth/change-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
   listProjects: () => requestJson<ProjectListItem[]>('/api/projects'),
 
   createProject: (payload: { name: string; pitch: string; category: string }) =>
@@ -139,7 +222,9 @@ export const api = {
 
   updateDeck: (
     deckId: string,
-    payload: Partial<Pick<Deck, 'language' | 'canvas_preset' | 'tone' | 'visual_style' | 'theme' | 'feature_graphic' | 'aso_copy'>>
+    payload: Partial<
+      Pick<Deck, 'name' | 'language' | 'canvas_preset' | 'tone' | 'visual_style' | 'theme' | 'feature_graphic' | 'aso_copy'>
+    >
   ) =>
     requestJson<Deck>(`/api/decks/${deckId}`, {
       method: 'PATCH',
@@ -259,6 +344,11 @@ export const api = {
     requestJson<S3SyncResponse>('/api/settings/s3/sync', {
       method: 'POST',
     }),
+
+  calibrateSmartFrameFit: (projectId: string) =>
+    requestJson<Screenshot[]>(`/api/projects/${projectId}/smart-frame-fit`, {
+      method: 'POST',
+    }),
 };
 
 export async function analyzeProjectStream(
@@ -275,7 +365,7 @@ export async function analyzeProjectStream(
   try {
     resp = await fetch(targetUrl, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload),
     });
   } catch (err) {
@@ -286,6 +376,9 @@ export async function analyzeProjectStream(
   markBackendConnected();
 
   if (!resp.ok || !resp.body) {
+    if (resp.status === 401) {
+      notifyUnauthorized();
+    }
     let msg = `Analysis failed (${resp.status})`;
     try {
       const errBody = (await resp.json()) as ApiErrorShape;
