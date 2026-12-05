@@ -1,5 +1,6 @@
 import { hexToRgba } from '../../utils/color';
 import { DeviceFrame } from '../DeviceFrame';
+import { computeLandscapeDeviceWidth, getLandscapeLayoutMetrics, getPortraitLayoutMetrics } from './metrics';
 import { SlideCopyBlock } from './SlideCopyBlock';
 import type { SlideLayoutRenderProps } from './types';
 
@@ -7,17 +8,30 @@ export function HeroBottomTextLayout({
   slide,
   theme,
   primaryScreenshot,
+  canvasWidth,
+  canvasHeight,
   isLandscape,
   interactive,
   onEditField,
 }: SlideLayoutRenderProps) {
-  const devWidth = Math.round((isLandscape ? 860 : 740) * slide.config.device_scale);
-
   if (isLandscape) {
+    const lm = getLandscapeLayoutMetrics(canvasWidth, canvasHeight);
+    const devWidth = computeLandscapeDeviceWidth({
+      canvasWidth,
+      frame: theme.device_frame,
+      screenshot: primaryScreenshot,
+      heightBudget: Math.round(canvasHeight * 0.84),
+      maxWidthFraction: 0.49,
+      deviceScale: slide.config.device_scale,
+    });
+
     return (
-      <div className="relative z-20 w-full h-full flex items-center px-[96px] gap-16">
+      <div
+        className="relative z-20 w-full h-full flex items-center"
+        style={{ paddingLeft: `${lm.padX}px`, paddingRight: `${lm.padX}px`, gap: `${lm.gapPx}px` }}
+      >
         <div
-          className="w-[58%] flex justify-center"
+          className="w-[57%] flex justify-center"
           style={{ transform: `translateY(${slide.config.device_offset_y}px)` }}
         >
           <DeviceFrame
@@ -28,13 +42,14 @@ export function HeroBottomTextLayout({
             bgPrimaryHex={theme.bg_primary}
           />
         </div>
-        <div className="w-[42%] z-30">
+        <div className="w-[43%] z-30">
           <SlideCopyBlock
             slide={slide}
             theme={theme}
             align="left"
-            headlineBasePx={76}
-            subheadlineBasePx={32}
+            maxWidth={lm.copyMaxWidth}
+            headlineBasePx={lm.headlinePx}
+            subheadlineBasePx={lm.subheadlinePx}
             interactive={interactive}
             onEditField={onEditField}
           />
@@ -43,12 +58,15 @@ export function HeroBottomTextLayout({
     );
   }
 
+  const pm = getPortraitLayoutMetrics(canvasHeight);
+  const devWidth = Math.round(740 * pm.deviceWidthScale * slide.config.device_scale);
+
   return (
     <div className="relative z-20 w-full h-full flex flex-col justify-end">
       <div
         className="absolute left-1/2 z-20"
         style={{
-          top: `${-70 + slide.config.device_offset_y}px`,
+          top: `${pm.heroBottomDeviceTop + slide.config.device_offset_y}px`,
           transform: 'translateX(-50%)',
         }}
       >
@@ -63,16 +81,22 @@ export function HeroBottomTextLayout({
 
       {/* Bottom readability scrim */}
       <div
-        className="absolute inset-x-0 bottom-0 h-[760px] z-25 pointer-events-none"
+        className="absolute inset-x-0 bottom-0 z-25 pointer-events-none"
         style={{
+          height: `${pm.scrimHeight}px`,
           background: `linear-gradient(to top, ${theme.bg_primary} 48%, ${hexToRgba(theme.bg_primary, 0.88)} 74%, transparent 100%)`,
         }}
       />
 
-      <div className="relative z-30 w-full pb-[110px] px-[84px] flex justify-center">
+      <div
+        className="relative z-30 w-full flex justify-center"
+        style={{ paddingBottom: `${pm.padBottom}px`, paddingLeft: `${pm.padX}px`, paddingRight: `${pm.padX}px` }}
+      >
         <SlideCopyBlock
           slide={slide}
           theme={theme}
+          headlineBasePx={pm.headlinePx}
+          subheadlineBasePx={pm.subheadlinePx}
           interactive={interactive}
           onEditField={onEditField}
         />

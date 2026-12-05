@@ -70,22 +70,122 @@ export interface FloatingChip {
   icon: ChipIcon;
 }
 
-export type CanvasPreset = 'phone_1080x1920' | 'phone_1080x2160' | 'tablet_1920x1200';
+export type CanvasPreset =
+  | 'phone_1080x1920'
+  | 'phone_1080x2160'
+  | 'social_1080x1350'
+  | 'social_1080x1440'
+  | 'social_1080x1080'
+  | 'landscape_1440x1080'
+  | 'landscape_1920x1080'
+  | 'tablet_1920x1200';
 export type TextAlign = 'left' | 'center' | 'right';
 export type StudioViewMode = 'single' | 'strip' | 'store_preview';
 
 export interface CanvasDimensions {
+  id: CanvasPreset;
   width: number;
   height: number;
   isLandscape: boolean;
   label: string;
+  shortLabel: string;
+  ratio: string;
+  category: 'store' | 'social' | 'landscape';
 }
 
 export const CANVAS_PRESETS: Record<CanvasPreset, CanvasDimensions> = {
-  phone_1080x1920: { width: 1080, height: 1920, isLandscape: false, label: 'Phone 9:16 (1080×1920)' },
-  phone_1080x2160: { width: 1080, height: 2160, isLandscape: false, label: 'Tall 9:18 (1080×2160)' },
-  tablet_1920x1200: { width: 1920, height: 1200, isLandscape: true, label: 'Tablet 10" (1920×1200)' },
+  phone_1080x1920: {
+    id: 'phone_1080x1920',
+    width: 1080,
+    height: 1920,
+    isLandscape: false,
+    label: 'Phone 9:16 (1080×1920)',
+    shortLabel: 'Phone 9:16',
+    ratio: '9:16',
+    category: 'store',
+  },
+  phone_1080x2160: {
+    id: 'phone_1080x2160',
+    width: 1080,
+    height: 2160,
+    isLandscape: false,
+    label: 'Tall 9:18 (1080×2160)',
+    shortLabel: 'Tall 9:18',
+    ratio: '9:18',
+    category: 'store',
+  },
+  social_1080x1350: {
+    id: 'social_1080x1350',
+    width: 1080,
+    height: 1350,
+    isLandscape: false,
+    label: 'IG Portrait 4:5 (1080×1350)',
+    shortLabel: 'IG Portrait',
+    ratio: '4:5',
+    category: 'social',
+  },
+  social_1080x1440: {
+    id: 'social_1080x1440',
+    width: 1080,
+    height: 1440,
+    isLandscape: false,
+    label: 'IG Grid 3:4 (1080×1440)',
+    shortLabel: 'IG Grid',
+    ratio: '3:4',
+    category: 'social',
+  },
+  social_1080x1080: {
+    id: 'social_1080x1080',
+    width: 1080,
+    height: 1080,
+    isLandscape: false,
+    label: 'Square 1:1 (1080×1080)',
+    shortLabel: 'Square 1:1',
+    ratio: '1:1',
+    category: 'social',
+  },
+  landscape_1440x1080: {
+    id: 'landscape_1440x1080',
+    width: 1440,
+    height: 1080,
+    isLandscape: true,
+    label: 'Landscape 4:3 (1440×1080)',
+    shortLabel: 'Landscape 4:3',
+    ratio: '4:3',
+    category: 'landscape',
+  },
+  landscape_1920x1080: {
+    id: 'landscape_1920x1080',
+    width: 1920,
+    height: 1080,
+    isLandscape: true,
+    label: 'Widescreen 16:9 (1920×1080)',
+    shortLabel: 'Widescreen',
+    ratio: '16:9',
+    category: 'landscape',
+  },
+  tablet_1920x1200: {
+    id: 'tablet_1920x1200',
+    width: 1920,
+    height: 1200,
+    isLandscape: true,
+    label: 'Tablet 16:10 (1920×1200)',
+    shortLabel: 'Tablet 10"',
+    ratio: '16:10',
+    category: 'landscape',
+  },
 };
+
+export const CANVAS_PRESET_LIST: CanvasDimensions[] = [
+  CANVAS_PRESETS.phone_1080x1920,
+  CANVAS_PRESETS.phone_1080x2160,
+  CANVAS_PRESETS.social_1080x1350,
+  CANVAS_PRESETS.social_1080x1440,
+  CANVAS_PRESETS.social_1080x1080,
+  CANVAS_PRESETS.landscape_1440x1080,
+  CANVAS_PRESETS.landscape_1920x1080,
+  CANVAS_PRESETS.tablet_1920x1200,
+];
 
 export interface DeckTheme {
   bg_primary: string;

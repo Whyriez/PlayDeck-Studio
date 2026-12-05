@@ -106,6 +106,7 @@ export function CanvasSlide({
           theme={effectiveTheme}
           layout={slide.layout_variant}
           isLandscape={dims.isLandscape}
+          canvasWidth={dims.width}
           canvasHeight={dims.height}
         />
       )}
@@ -116,23 +117,23 @@ export function CanvasSlide({
           data-export-ignore="true"
           className="absolute inset-0 z-40 pointer-events-none"
           style={{
-            border: '72px solid rgba(13, 148, 136, 0.08)',
+            border: '72px solid rgba(220, 38, 38, 0.08)',
           }}
         >
           <div
             className="w-full h-full rounded-[32px]"
             style={{
-              border: '2px dashed rgba(13, 148, 136, 0.7)',
+              border: '2px dashed rgba(220, 38, 38, 0.72)',
             }}
           />
           <div
             className="absolute bottom-6 left-1/2 -translate-x-1/2 px-4 py-1.5 rounded-full text-[18px] font-mono-tech"
             style={{
-              backgroundColor: 'rgba(13, 148, 136, 0.85)',
+              backgroundColor: 'rgba(220, 38, 38, 0.88)',
               color: '#FFFFFF',
             }}
           >
-            PLAY STORE SAFE ZONE ({dims.width}×{dims.height})
+            SAFE ZONE ({dims.ratio} · {dims.width}×{dims.height})
           </div>
         </div>
       )}

@@ -26,6 +26,7 @@ import { analyzeProjectStream, api, extractFilesFromDataTransfer } from '../api/
 import { TopBar } from '../components/layout/TopBar';
 import { ProviderSettingsModal } from '../components/settings/ProviderSettingsModal';
 import {
+  CANVAS_PRESET_LIST,
   getAssetUrl,
   getScreenshotLocaleStatus,
   resolveScreenshotsForLocale,
@@ -682,29 +683,52 @@ export function IntakePage() {
 
             {/* Canvas Preset */}
             <div className="space-y-1.5">
-              <label className="text-[12px] font-medium">Target Canvas Preset</label>
-              <div
-                className="grid grid-cols-3 gap-1 p-1 rounded-[8px]"
-                style={{ backgroundColor: 'var(--bg-surface-subtle)' }}
-              >
-                {[
-                  { id: 'phone_1080x1920' as const, label: 'Phone 9:16' },
-                  { id: 'phone_1080x2160' as const, label: 'Tall 9:18' },
-                  { id: 'tablet_1920x1200' as const, label: 'Tablet 10"' },
-                ].map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setCanvasPreset(opt.id)}
-                    className="h-8 rounded-[6px] text-[12px] font-medium cursor-pointer"
-                    style={{
-                      backgroundColor: canvasPreset === opt.id ? 'var(--bg-surface)' : 'transparent',
-                      color: canvasPreset === opt.id ? 'var(--text-primary)' : 'var(--text-secondary)',
-                    }}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
+              <div className="flex items-center justify-between">
+                <label className="text-[12px] font-medium">Canvas Resolution &amp; Ratio</label>
+                <span className="font-mono-tech text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
+                  Play Store · IG · Landscape
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {CANVAS_PRESET_LIST.map((preset) => {
+                  const active = canvasPreset === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => setCanvasPreset(preset.id)}
+                      className="px-2.5 py-2 rounded-[7px] border text-left cursor-pointer transition-colors"
+                      style={{
+                        borderColor: active ? 'var(--accent-focus)' : 'var(--border-subtle)',
+                        backgroundColor: active ? 'var(--bg-surface-subtle)' : 'var(--bg-surface)',
+                      }}
+                    >
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="text-[11.5px] font-semibold flex items-center gap-1.5 truncate" style={{ color: 'var(--text-primary)' }}>
+                          {active && (
+                            <span
+                              className="w-1.5 h-1.5 rounded-full shrink-0"
+                              style={{ backgroundColor: 'var(--accent-signal)' }}
+                            />
+                          )}
+                          <span className="truncate">{preset.shortLabel}</span>
+                        </span>
+                        <span
+                          className="font-mono-tech text-[10px] px-1.5 py-0.2 rounded-[4px] shrink-0"
+                          style={{
+                            backgroundColor: active ? 'var(--bg-surface)' : 'var(--bg-surface-subtle)',
+                            color: 'var(--text-secondary)',
+                          }}
+                        >
+                          {preset.ratio}
+                        </span>
+                      </div>
+                      <div className="font-mono-tech text-[10px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                        {preset.width}×{preset.height}
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 

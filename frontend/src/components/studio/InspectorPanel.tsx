@@ -15,6 +15,7 @@ import { LAYOUT_META } from '../../canvas/layouts';
 import { useStudioStore } from '../../store/useStudioStore';
 import { FONT_PAIRINGS } from '../../styles/fonts';
 import {
+  CANVAS_PRESET_LIST,
   getAssetUrl,
   type BackgroundMode,
   type ChipIcon,
@@ -651,6 +652,59 @@ export function InspectorPanel({
               </div>
             ) : activeSlide ? (
               <div className="space-y-5">
+                {/* Deck Resolution & Aspect Ratio */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="text-[12px] font-semibold">Canvas Resolution &amp; Ratio</label>
+                    <span className="font-mono-tech text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                      Deck-wide
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {CANVAS_PRESET_LIST.map((preset) => {
+                      const active = deck.canvas_preset === preset.id;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() =>
+                            updateActiveDeck((d) => ({
+                              ...d,
+                              canvas_preset: preset.id,
+                            }))
+                          }
+                          className="px-2 py-1.5 rounded-[7px] border text-left cursor-pointer transition-colors"
+                          style={{
+                            borderColor: active ? 'var(--accent-focus)' : 'var(--border-subtle)',
+                            backgroundColor: active ? 'var(--accent-focus-soft)' : 'var(--bg-app)',
+                          }}
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span
+                              className="text-[11px] font-semibold flex items-center gap-1 truncate"
+                              style={{ color: active ? 'var(--text-primary)' : 'var(--text-secondary)' }}
+                            >
+                              {active && (
+                                <span
+                                  className="w-1.5 h-1.5 rounded-full shrink-0"
+                                  style={{ backgroundColor: 'var(--accent-signal)' }}
+                                />
+                              )}
+                              <span className="truncate">{preset.shortLabel}</span>
+                            </span>
+                            <span className="font-mono-tech text-[9.5px] shrink-0" style={{ color: 'var(--text-muted)' }}>
+                              {preset.ratio}
+                            </span>
+                          </div>
+                          <div className="font-mono-tech text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                            {preset.width}×{preset.height}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 <div className="space-y-2">
                   <label className="text-[12px] font-semibold">Slide Layout (10 Variants)</label>
                   <div className="grid grid-cols-2 gap-1.5">

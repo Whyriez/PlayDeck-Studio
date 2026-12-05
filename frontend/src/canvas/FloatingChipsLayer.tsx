@@ -43,46 +43,49 @@ interface ChipPlacement {
 function getChipPlacements(
   layout: LayoutVariant,
   isLandscape: boolean,
+  canvasWidth: number,
   canvasHeight: number
 ): [ChipPlacement, ChipPlacement] {
   if (isLandscape) {
     return [
-      { top: 150, right: 64, rotate: 2 },
-      { bottom: 130, left: 880, rotate: -2 },
+      { top: Math.round(canvasHeight * 0.12), right: Math.round(canvasWidth * 0.035), rotate: 2 },
+      { bottom: Math.round(canvasHeight * 0.11), left: Math.round(canvasWidth * 0.45), rotate: -2 },
     ];
   }
+  const yScale = Math.min(1, canvasHeight / 1920);
   const tallOffset = canvasHeight > 1950 ? 120 : 0;
+  const s = (n: number) => Math.round(n * yScale);
   switch (layout) {
     case 'hero_bottom_text':
     case 'bottom_zoom_callout':
       return [
-        { top: 210, left: 48, rotate: -3 },
-        { top: 560, right: 44, rotate: 2.5 },
+        { top: s(210), left: 48, rotate: -3 },
+        { top: s(560), right: 44, rotate: 2.5 },
       ];
     case 'angled_right':
       return [
-        { top: 610, left: 52, rotate: -2.5 },
-        { bottom: 260 + tallOffset, left: 68, rotate: 2 },
+        { top: s(610), left: 52, rotate: -2.5 },
+        { bottom: s(260) + tallOffset, left: 68, rotate: 2 },
       ];
     case 'angled_left':
       return [
-        { top: 610, right: 52, rotate: 2.5 },
-        { bottom: 260 + tallOffset, right: 68, rotate: -2 },
+        { top: s(610), right: 52, rotate: 2.5 },
+        { bottom: s(260) + tallOffset, right: 68, rotate: -2 },
       ];
     case 'split_card_editorial':
       return [
-        { top: 635, left: 86, rotate: -2 },
-        { bottom: 135, right: 86, rotate: 2 },
+        { top: s(635), left: 86, rotate: -2 },
+        { bottom: s(135), right: 86, rotate: 2 },
       ];
     case 'panoramic_bridge':
       return [
-        { top: 660, left: 56, rotate: -2.5 },
-        { bottom: 220 + tallOffset, left: 64, rotate: 2 },
+        { top: s(660), left: 56, rotate: -2.5 },
+        { bottom: s(220) + tallOffset, left: 64, rotate: 2 },
       ];
     default:
       return [
-        { top: 680, left: 42, rotate: -2.5 },
-        { bottom: 220 + tallOffset, right: 42, rotate: 2.5 },
+        { top: s(680), left: 42, rotate: -2.5 },
+        { bottom: s(220) + tallOffset, right: 42, rotate: 2.5 },
       ];
   }
 }
@@ -92,6 +95,7 @@ interface FloatingChipsLayerProps {
   theme: DeckTheme;
   layout: LayoutVariant;
   isLandscape: boolean;
+  canvasWidth: number;
   canvasHeight: number;
 }
 
@@ -100,6 +104,7 @@ export function FloatingChipsLayer({
   theme,
   layout,
   isLandscape,
+  canvasWidth,
   canvasHeight,
 }: FloatingChipsLayerProps) {
   const visible = chips.filter((c) => c.text.trim().length > 0).slice(0, 3);
@@ -107,7 +112,13 @@ export function FloatingChipsLayer({
 
   const fonts = FONT_PAIRINGS[theme.font_pairing] ?? FONT_PAIRINGS.modern_tech;
   const isDarkBg = relativeLuminance(theme.bg_primary) < 0.4;
-  const placements = getChipPlacements(layout, isLandscape, canvasHeight);
+  const placements = getChipPlacements(layout, isLandscape, canvasWidth, canvasHeight);
+  const chipScale = isLandscape
+    ? Math.max(0.84, Math.min(1, canvasWidth / 1920))
+    : Math.max(0.76, Math.min(1, canvasHeight / 1920));
+  const chipFontPx = Math.round(26 * chipScale);
+  const iconBoxPx = Math.round(48 * chipScale);
+  const iconGlyphPx = Math.round(24 * chipScale);
 
   // Tactile opaque-ish surface so modern-screenshot renders crisp cards with zero backdrop-filter bugs
   const cardBg = isDarkBg
@@ -122,15 +133,17 @@ export function FloatingChipsLayer({
         const Icon = CHIP_ICONS[chip.icon] ?? Sparkles;
         const pos =
           idx === 2
-            ? { top: 960, right: 48, rotate: -1.5 }
+            ? { top: Math.round(canvasHeight * 0.5), right: 48, rotate: -1.5 }
             : placements[idx] ?? placements[0];
 
         return (
           <div
             key={`${chip.text}-${idx}`}
-            className="flex items-center gap-4 px-6 py-4 rounded-[24px]"
+            className="flex items-center rounded-[22px]"
             style={{
               position: 'absolute',
+              gap: `${Math.round(16 * chipScale)}px`,
+              padding: `${Math.round(14 * chipScale)}px ${Math.round(22 * chipScale)}px`,
               top: pos.top !== undefined ? `${pos.top}px` : undefined,
               bottom: pos.bottom !== undefined ? `${pos.bottom}px` : undefined,
               left: pos.left !== undefined ? `${pos.left}px` : undefined,
@@ -142,20 +155,22 @@ export function FloatingChipsLayer({
             }}
           >
             <span
-              className="w-12 h-12 rounded-[16px] flex items-center justify-center shrink-0"
+              className="rounded-[14px] flex items-center justify-center shrink-0"
               style={{
+                width: `${iconBoxPx}px`,
+                height: `${iconBoxPx}px`,
                 backgroundColor: hexToRgba(theme.accent_color, 0.18),
                 color: theme.accent_color,
                 border: `1px solid ${hexToRgba(theme.accent_color, 0.35)}`,
               }}
             >
-              <Icon size={24} strokeWidth={2.2} />
+              <Icon size={iconGlyphPx} strokeWidth={2.2} />
             </span>
             <span
               style={{
                 fontFamily: fonts.bodyFamily,
                 fontWeight: 700,
-                fontSize: '26px',
+                fontSize: `${chipFontPx}px`,
                 lineHeight: 1.15,
                 color: cardText,
                 whiteSpace: 'nowrap',

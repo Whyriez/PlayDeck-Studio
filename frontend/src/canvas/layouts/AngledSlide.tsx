@@ -1,4 +1,5 @@
 import { DeviceFrame } from '../DeviceFrame';
+import { computeLandscapeDeviceWidth, getLandscapeLayoutMetrics, getPortraitLayoutMetrics } from './metrics';
 import { SlideCopyBlock } from './SlideCopyBlock';
 import type { SlideLayoutRenderProps } from './types';
 
@@ -11,29 +12,44 @@ export function AngledSlideLayout({
   slide,
   theme,
   primaryScreenshot,
+  canvasWidth,
+  canvasHeight,
   isLandscape,
   interactive,
   onEditField,
 }: AngledSlideProps) {
-  const devWidth = Math.round((isLandscape ? 860 : 780) * slide.config.device_scale);
   const isRight = direction === 'right';
 
   if (isLandscape) {
+    const lm = getLandscapeLayoutMetrics(canvasWidth, canvasHeight);
+    const devWidth = computeLandscapeDeviceWidth({
+      canvasWidth,
+      frame: theme.device_frame,
+      screenshot: primaryScreenshot,
+      heightBudget: Math.round(canvasHeight * 0.82),
+      maxWidthFraction: 0.48,
+      deviceScale: slide.config.device_scale,
+    });
+
     return (
-      <div className="relative z-20 w-full h-full flex items-center px-[96px] gap-12">
-        <div className={`w-[42%] z-30 ${isRight ? 'order-1' : 'order-2'}`}>
+      <div
+        className="relative z-20 w-full h-full flex items-center"
+        style={{ paddingLeft: `${lm.padX}px`, paddingRight: `${lm.padX}px`, gap: `${lm.gapPx}px` }}
+      >
+        <div className={`w-[43%] z-30 ${isRight ? 'order-1' : 'order-2'}`}>
           <SlideCopyBlock
             slide={slide}
             theme={theme}
             align="left"
-            headlineBasePx={74}
-            subheadlineBasePx={32}
+            maxWidth={lm.copyMaxWidth}
+            headlineBasePx={lm.headlinePx}
+            subheadlineBasePx={lm.subheadlinePx}
             interactive={interactive}
             onEditField={onEditField}
           />
         </div>
         <div
-          className={`w-[58%] flex justify-center ${isRight ? 'order-2' : 'order-1'}`}
+          className={`w-[57%] flex justify-center ${isRight ? 'order-2' : 'order-1'}`}
           style={{
             transform: `translateY(${slide.config.device_offset_y}px) rotate(${isRight ? -6 : 6}deg)`,
           }}
@@ -50,13 +66,21 @@ export function AngledSlideLayout({
     );
   }
 
+  const pm = getPortraitLayoutMetrics(canvasHeight);
+  const devWidth = Math.round(780 * pm.deviceWidthScale * slide.config.device_scale);
+
   return (
     <div className="relative z-20 w-full h-full flex flex-col">
-      <div className={`w-full pt-[110px] px-[84px] flex ${isRight ? 'justify-start' : 'justify-end'} z-30`}>
+      <div
+        className={`w-full flex ${isRight ? 'justify-start' : 'justify-end'} z-30`}
+        style={{ paddingTop: `${pm.padTop}px`, paddingLeft: `${pm.padX}px`, paddingRight: `${pm.padX}px` }}
+      >
         <SlideCopyBlock
           slide={slide}
           theme={theme}
           align={isRight ? 'left' : 'right'}
+          headlineBasePx={pm.headlinePx}
+          subheadlineBasePx={pm.subheadlinePx}
           interactive={interactive}
           onEditField={onEditField}
         />
@@ -65,7 +89,7 @@ export function AngledSlideLayout({
       <div
         className="absolute z-20"
         style={{
-          top: `${590 + slide.config.device_offset_y}px`,
+          top: `${pm.deviceTop + slide.config.device_offset_y}px`,
           right: isRight ? '-40px' : undefined,
           left: !isRight ? '-40px' : undefined,
           transform: `rotate(${isRight ? -7 : 7}deg)`,

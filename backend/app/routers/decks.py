@@ -30,6 +30,7 @@ from app.schemas.deck import (
     SlideRead,
     SlideUpdate,
     TranslateDeckRequest,
+    resolve_backdrop_dimensions,
 )
 from app.schemas.project import ScreenshotRead
 from app.services.backdrop_service import generate_backdrop_asset
@@ -214,8 +215,7 @@ async def analyze_project(
                         "message": "Generating background layers...",
                     },
                 )
-                bg_w = 1344 if payload.canvas_preset == "tablet_1920x1200" else 768
-                bg_h = 768 if payload.canvas_preset == "tablet_1920x1200" else 1344
+                bg_w, bg_h = resolve_backdrop_dimensions(payload.canvas_preset)
 
                 for idx, slide_plan in enumerate(blueprint.slides):
                     res, warn = await generate_backdrop_asset(

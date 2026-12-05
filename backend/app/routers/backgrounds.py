@@ -19,6 +19,7 @@ from app.schemas.deck import (
     GeneratedAssetRead,
     SlideConfig,
     SlideRead,
+    resolve_backdrop_dimensions,
 )
 from app.services.backdrop_service import generate_backdrop_asset
 from app.services.serializers import serialize_asset, serialize_deck, serialize_slide
@@ -45,8 +46,9 @@ async def generate_slide_background(
     slide_cfg = SlideConfig.model_validate(json.loads(slide.config_json))
     effective_theme = slide_cfg.theme_override or theme
 
-    width = payload.width or (1344 if deck.canvas_preset == "tablet_1920x1200" else 768)
-    height = payload.height or (768 if deck.canvas_preset == "tablet_1920x1200" else 1344)
+    default_w, default_h = resolve_backdrop_dimensions(deck.canvas_preset)
+    width = payload.width or default_w
+    height = payload.height or default_h
 
     provider_cfg = await get_effective_provider_config(db)
     res, warn = await generate_backdrop_asset(

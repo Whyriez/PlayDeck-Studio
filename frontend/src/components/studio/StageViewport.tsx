@@ -60,9 +60,9 @@ export function StageViewport({
 
   if (viewMode === 'strip') {
     const dims = CANVAS_PRESETS[deck.canvas_preset] ?? CANVAS_PRESETS.phone_1080x1920;
-    const stripHeight = 480;
-    const scale = stripHeight / dims.height;
+    const scale = Math.min(480 / dims.height, 560 / dims.width);
     const stripWidth = Math.round(dims.width * scale);
+    const stripHeight = Math.round(dims.height * scale);
 
     return (
       <div className="flex-1 h-full stage-dotted-bg overflow-x-auto overflow-y-hidden flex items-center gap-6 px-10 py-6">

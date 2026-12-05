@@ -1,5 +1,11 @@
 import { hexToRgba } from '../../utils/color';
 import { DeviceFrame } from '../DeviceFrame';
+import {
+  computeLandscapeDeviceWidth,
+  getLandscapeLayoutMetrics,
+  getPortraitLayoutMetrics,
+  resolveDeviceAspectRatio,
+} from './metrics';
 import { SlideCopyBlock } from './SlideCopyBlock';
 import type { SlideLayoutRenderProps } from './types';
 
@@ -7,37 +13,48 @@ export function FloatingFullLayout({
   slide,
   theme,
   primaryScreenshot,
+  canvasWidth,
+  canvasHeight,
   isLandscape,
   interactive,
   onEditField,
 }: SlideLayoutRenderProps) {
-  const aspect = primaryScreenshot ? primaryScreenshot.width / primaryScreenshot.height : 9 / 19.5;
-  const targetHeight = isLandscape ? 780 : 1240;
-  const computedWidth = Math.round(targetHeight * aspect * slide.config.device_scale);
-  const clampedWidth = Math.min(isLandscape ? 980 : 780, Math.max(460, computedWidth));
-
   if (isLandscape) {
+    const lm = getLandscapeLayoutMetrics(canvasWidth, canvasHeight);
+    const devWidth = computeLandscapeDeviceWidth({
+      canvasWidth,
+      frame: theme.device_frame,
+      screenshot: primaryScreenshot,
+      heightBudget: Math.round(canvasHeight * 0.8),
+      maxWidthFraction: 0.5,
+      deviceScale: slide.config.device_scale,
+    });
+
     return (
-      <div className="relative z-20 w-full h-full flex items-center px-[96px] gap-14">
-        <div className="w-[42%] z-30">
+      <div
+        className="relative z-20 w-full h-full flex items-center"
+        style={{ paddingLeft: `${lm.padX}px`, paddingRight: `${lm.padX}px`, gap: `${lm.gapPx}px` }}
+      >
+        <div className="w-[43%] z-30">
           <SlideCopyBlock
             slide={slide}
             theme={theme}
             align="left"
-            headlineBasePx={74}
-            subheadlineBasePx={32}
+            maxWidth={lm.copyMaxWidth}
+            headlineBasePx={lm.headlinePx}
+            subheadlineBasePx={lm.subheadlinePx}
             interactive={interactive}
             onEditField={onEditField}
           />
         </div>
         <div
-          className="w-[58%] flex flex-col items-center justify-center relative"
+          className="w-[57%] flex flex-col items-center justify-center relative"
           style={{ transform: `translateY(${slide.config.device_offset_y}px)` }}
         >
           <DeviceFrame
             frame={theme.device_frame}
             screenshot={primaryScreenshot}
-            width={clampedWidth}
+            width={devWidth}
             showShadow={slide.config.show_shadow}
             bgPrimaryHex={theme.bg_primary}
           />
@@ -46,12 +63,27 @@ export function FloatingFullLayout({
     );
   }
 
+  const pm = getPortraitLayoutMetrics(canvasHeight);
+  const aspect = resolveDeviceAspectRatio(theme.device_frame, primaryScreenshot);
+  const computedWidth = Math.round(pm.floatingTargetHeight * aspect * slide.config.device_scale);
+  const clampedWidth = Math.min(Math.round(780 * pm.deviceWidthScale), Math.max(320, computedWidth));
+
   return (
-    <div className="relative z-20 w-full h-full flex flex-col items-center justify-between pt-[90px] pb-[90px] px-[84px]">
+    <div
+      className="relative z-20 w-full h-full flex flex-col items-center justify-between"
+      style={{
+        paddingTop: `${Math.round(pm.padTop * 0.84)}px`,
+        paddingBottom: `${Math.round(pm.padBottom * 0.78)}px`,
+        paddingLeft: `${pm.padX}px`,
+        paddingRight: `${pm.padX}px`,
+      }}
+    >
       <div className="w-full flex justify-center z-30">
         <SlideCopyBlock
           slide={slide}
           theme={theme}
+          headlineBasePx={pm.headlinePx}
+          subheadlineBasePx={pm.subheadlinePx}
           interactive={interactive}
           onEditField={onEditField}
         />
@@ -71,10 +103,10 @@ export function FloatingFullLayout({
         {/* Ambient ground shadow */}
         <div
           aria-hidden="true"
-          className="mt-8 rounded-full"
+          className="mt-6 rounded-full"
           style={{
             width: `${Math.round(clampedWidth * 0.78)}px`,
-            height: '32px',
+            height: `${Math.round(32 * Math.max(0.65, pm.deviceWidthScale))}px`,
             background: `radial-gradient(ellipse at center, ${hexToRgba('#000000', 0.34)} 0%, transparent 72%)`,
           }}
         />

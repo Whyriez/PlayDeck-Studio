@@ -315,7 +315,7 @@ export function ExportModal({ open, project, deck, onClose }: ExportModalProps) 
             <div>
               <h3 className="text-[15px] font-semibold">Export Play Store Assets</h3>
               <p className="text-[12px] font-mono-tech mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-                {dims.width}×{dims.height}px · {deck.slides.length} slides
+                {dims.shortLabel} · {dims.width}×{dims.height}px · {deck.slides.length} slides
                 {deck.feature_graphic.enabled ? ' + 1024×500 Banner' : ''}
               </p>
             </div>
@@ -365,7 +365,7 @@ export function ExportModal({ open, project, deck, onClose }: ExportModalProps) 
                 <div>
                   <div className="text-[13px] font-medium">Export Current Slide (PNG)</div>
                   <div className="text-[11px] font-mono-tech" style={{ color: 'var(--text-muted)' }}>
-                    {dims.width}×{dims.height}px
+                    {dims.ratio} · {dims.width}×{dims.height}px
                   </div>
                 </div>
               </div>

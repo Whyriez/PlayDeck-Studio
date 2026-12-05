@@ -1,4 +1,5 @@
 import { DeviceFrame } from '../DeviceFrame';
+import { computeLandscapeDeviceWidth, getLandscapeLayoutMetrics, getPortraitLayoutMetrics } from './metrics';
 import { SlideCopyBlock } from './SlideCopyBlock';
 import type { SlideLayoutRenderProps } from './types';
 
@@ -7,36 +8,66 @@ export function DualOverlapLayout({
   theme,
   primaryScreenshot,
   secondaryScreenshot,
+  canvasWidth,
+  canvasHeight,
   isLandscape,
   interactive,
   onEditField,
 }: SlideLayoutRenderProps) {
   const hasSecondary = Boolean(secondaryScreenshot);
-  const fgWidth = Math.round((isLandscape ? 660 : 660) * slide.config.device_scale);
-  const bgWidth = Math.round((isLandscape ? 580 : 600) * slide.config.device_scale);
 
   if (isLandscape) {
+    const lm = getLandscapeLayoutMetrics(canvasWidth, canvasHeight);
+    const fgWidth = computeLandscapeDeviceWidth({
+      canvasWidth,
+      frame: theme.device_frame,
+      screenshot: primaryScreenshot,
+      heightBudget: Math.round(canvasHeight * 0.78),
+      maxWidthFraction: 0.36,
+      deviceScale: slide.config.device_scale,
+    });
+    const bgWidth = computeLandscapeDeviceWidth({
+      canvasWidth,
+      frame: theme.device_frame,
+      screenshot: secondaryScreenshot,
+      heightBudget: Math.round(canvasHeight * 0.68),
+      maxWidthFraction: 0.32,
+      deviceScale: slide.config.device_scale,
+    });
+
     return (
-      <div className="relative z-20 w-full h-full flex items-center px-[96px] gap-12">
+      <div
+        className="relative z-20 w-full h-full flex items-center"
+        style={{ paddingLeft: `${lm.padX}px`, paddingRight: `${lm.padX}px`, gap: `${lm.gapPx}px` }}
+      >
         <div className="w-[42%] z-30">
           <SlideCopyBlock
             slide={slide}
             theme={theme}
             align="left"
-            headlineBasePx={74}
-            subheadlineBasePx={32}
+            maxWidth={lm.copyMaxWidth}
+            headlineBasePx={lm.headlinePx}
+            subheadlineBasePx={lm.subheadlinePx}
             interactive={interactive}
             onEditField={onEditField}
           />
         </div>
         <div
-          className="w-[58%] relative h-[900px] flex items-center justify-center"
-          style={{ transform: `translateY(${slide.config.device_offset_y}px)` }}
+          className="w-[58%] relative flex items-center justify-center"
+          style={{
+            height: `${Math.round(canvasHeight * 0.76)}px`,
+            transform: `translateY(${slide.config.device_offset_y}px)`,
+          }}
         >
           {hasSecondary && (
             <div
               className="absolute z-15"
-              style={{ left: '20px', top: '90px', transform: 'rotate(-5deg)', opacity: 0.92 }}
+              style={{
+                left: `${Math.round(canvasWidth * 0.02)}px`,
+                top: `${Math.round(canvasHeight * 0.06)}px`,
+                transform: 'rotate(-5deg)',
+                opacity: 0.92,
+              }}
             >
               <DeviceFrame
                 frame={theme.device_frame}
@@ -50,7 +81,7 @@ export function DualOverlapLayout({
           <div
             className="relative z-25"
             style={{
-              marginLeft: hasSecondary ? '180px' : '0px',
+              marginLeft: hasSecondary ? `${Math.round(canvasWidth * 0.1)}px` : '0px',
               transform: hasSecondary ? 'rotate(3deg)' : undefined,
             }}
           >
@@ -67,12 +98,25 @@ export function DualOverlapLayout({
     );
   }
 
+  const pm = getPortraitLayoutMetrics(canvasHeight);
+  const fgWidth = Math.round(660 * pm.deviceWidthScale * slide.config.device_scale);
+  const bgWidth = Math.round(600 * pm.deviceWidthScale * slide.config.device_scale);
+
   return (
     <div className="relative z-20 w-full h-full flex flex-col items-center">
-      <div className="w-full pt-[96px] px-[84px] flex justify-center z-30">
+      <div
+        className="w-full flex justify-center z-30"
+        style={{
+          paddingTop: `${Math.round(pm.padTop * 0.88)}px`,
+          paddingLeft: `${pm.padX}px`,
+          paddingRight: `${pm.padX}px`,
+        }}
+      >
         <SlideCopyBlock
           slide={slide}
           theme={theme}
+          headlineBasePx={pm.headlinePx}
+          subheadlineBasePx={pm.subheadlinePx}
           interactive={interactive}
           onEditField={onEditField}
         />
@@ -83,8 +127,8 @@ export function DualOverlapLayout({
           <div
             className="absolute z-20"
             style={{
-              left: '48px',
-              top: `${690 + slide.config.device_offset_y}px`,
+              left: `${Math.round(48 + (1 - pm.deviceWidthScale) * 56)}px`,
+              top: `${Math.round(pm.deviceTop * 1.15) + slide.config.device_offset_y}px`,
               transform: 'rotate(-4deg)',
               opacity: 0.92,
             }}
@@ -100,8 +144,8 @@ export function DualOverlapLayout({
           <div
             className="absolute z-25"
             style={{
-              right: '48px',
-              top: `${600 + slide.config.device_offset_y}px`,
+              right: `${Math.round(48 + (1 - pm.deviceWidthScale) * 56)}px`,
+              top: `${pm.deviceTop + slide.config.device_offset_y}px`,
               transform: 'rotate(3deg)',
             }}
           >
@@ -118,14 +162,14 @@ export function DualOverlapLayout({
         <div
           className="absolute left-1/2 z-20"
           style={{
-            top: `${600 + slide.config.device_offset_y}px`,
+            top: `${pm.deviceTop + slide.config.device_offset_y}px`,
             transform: 'translateX(-50%)',
           }}
         >
           <DeviceFrame
             frame={theme.device_frame}
             screenshot={primaryScreenshot}
-            width={Math.round(740 * slide.config.device_scale)}
+            width={Math.round(740 * pm.deviceWidthScale * slide.config.device_scale)}
             showShadow={slide.config.show_shadow}
             bgPrimaryHex={theme.bg_primary}
           />

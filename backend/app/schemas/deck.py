@@ -17,9 +17,34 @@ from app.schemas.ai import (
     LayoutVariant,
 )
 
-CanvasPreset = Literal["phone_1080x1920", "phone_1080x2160", "tablet_1920x1200"]
+CanvasPreset = Literal[
+    "phone_1080x1920",
+    "phone_1080x2160",
+    "social_1080x1350",
+    "social_1080x1440",
+    "social_1080x1080",
+    "landscape_1440x1080",
+    "landscape_1920x1080",
+    "tablet_1920x1200",
+]
 TextAlign = Literal["left", "center", "right"]
 StatusBarStyle = Literal["auto", "ios", "android", "none"]
+
+BACKDROP_DIMENSIONS_BY_PRESET: dict[str, tuple[int, int]] = {
+    "phone_1080x1920": (768, 1344),
+    "phone_1080x2160": (768, 1344),
+    "social_1080x1350": (896, 1152),
+    "social_1080x1440": (896, 1152),
+    "social_1080x1080": (1024, 1024),
+    "landscape_1440x1080": (1152, 896),
+    "landscape_1920x1080": (1344, 768),
+    "tablet_1920x1200": (1344, 768),
+}
+
+
+def resolve_backdrop_dimensions(canvas_preset: str) -> tuple[int, int]:
+    """Return Flux-friendly (width, height) dimensions matching the target canvas aspect ratio."""
+    return BACKDROP_DIMENSIONS_BY_PRESET.get(canvas_preset, (768, 1344))
 
 
 class DeckTheme(BaseModel):

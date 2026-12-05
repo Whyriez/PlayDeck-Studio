@@ -1,5 +1,6 @@
 import { hexToRgba } from '../../utils/color';
 import { DeviceFrame } from '../DeviceFrame';
+import { computeLandscapeDeviceWidth, getLandscapeLayoutMetrics, getPortraitLayoutMetrics } from './metrics';
 import { SlideCopyBlock } from './SlideCopyBlock';
 import type { SlideLayoutRenderProps } from './types';
 
@@ -12,30 +13,45 @@ export function ZoomCalloutLayout({
   slide,
   theme,
   primaryScreenshot,
+  canvasWidth,
+  canvasHeight,
   isLandscape,
   interactive,
   onEditField,
 }: ZoomCalloutProps) {
-  const devWidth = Math.round((isLandscape ? 940 : 900) * slide.config.device_scale);
-
   if (isLandscape) {
+    const lm = getLandscapeLayoutMetrics(canvasWidth, canvasHeight);
+    const devWidth = computeLandscapeDeviceWidth({
+      canvasWidth,
+      frame: theme.device_frame,
+      screenshot: primaryScreenshot,
+      heightBudget: Math.round(canvasHeight * 0.88),
+      maxWidthFraction: 0.52,
+      deviceScale: slide.config.device_scale,
+    });
+    const shiftY = Math.round((focusZone === 'bottom' ? -0.14 : 0.1) * canvasHeight);
+
     return (
-      <div className="relative z-20 w-full h-full flex items-center px-[96px] gap-12 overflow-hidden">
-        <div className="w-[42%] z-30">
+      <div
+        className="relative z-20 w-full h-full flex items-center overflow-hidden"
+        style={{ paddingLeft: `${lm.padX}px`, paddingRight: `${lm.padX}px`, gap: `${lm.gapPx}px` }}
+      >
+        <div className="w-[43%] z-30">
           <SlideCopyBlock
             slide={slide}
             theme={theme}
             align="left"
-            headlineBasePx={74}
-            subheadlineBasePx={32}
+            maxWidth={lm.copyMaxWidth}
+            headlineBasePx={lm.headlinePx}
+            subheadlineBasePx={lm.subheadlinePx}
             interactive={interactive}
             onEditField={onEditField}
           />
         </div>
         <div
-          className="w-[58%] flex justify-center"
+          className="w-[57%] flex justify-center"
           style={{
-            transform: `translateY(${(focusZone === 'bottom' ? -180 : 120) + slide.config.device_offset_y}px) scale(1.14)`,
+            transform: `translateY(${shiftY + slide.config.device_offset_y}px) scale(1.14)`,
           }}
         >
           <DeviceFrame
@@ -50,13 +66,25 @@ export function ZoomCalloutLayout({
     );
   }
 
+  const pm = getPortraitLayoutMetrics(canvasHeight);
+  const devWidth = Math.round(900 * pm.deviceWidthScale * slide.config.device_scale);
+
   if (focusZone === 'top') {
     return (
       <div className="relative z-20 w-full h-full flex flex-col items-center overflow-hidden">
-        <div className="w-full pt-[96px] px-[84px] flex justify-center z-30">
+        <div
+          className="w-full flex justify-center z-30"
+          style={{
+            paddingTop: `${Math.round(pm.padTop * 0.88)}px`,
+            paddingLeft: `${pm.padX}px`,
+            paddingRight: `${pm.padX}px`,
+          }}
+        >
           <SlideCopyBlock
             slide={slide}
             theme={theme}
+            headlineBasePx={pm.headlinePx}
+            subheadlineBasePx={pm.subheadlinePx}
             interactive={interactive}
             onEditField={onEditField}
           />
@@ -65,7 +93,7 @@ export function ZoomCalloutLayout({
         <div
           className="absolute left-1/2 z-20"
           style={{
-            top: `${560 + slide.config.device_offset_y}px`,
+            top: `${pm.zoomTopOffset + slide.config.device_offset_y}px`,
             transform: 'translateX(-50%) scale(1.16)',
             transformOrigin: 'top center',
           }}
@@ -87,7 +115,7 @@ export function ZoomCalloutLayout({
       <div
         className="absolute left-1/2 z-20"
         style={{
-          top: `${-420 + slide.config.device_offset_y}px`,
+          top: `${pm.zoomBottomOffset + slide.config.device_offset_y}px`,
           transform: 'translateX(-50%) scale(1.12)',
           transformOrigin: 'top center',
         }}
@@ -102,16 +130,22 @@ export function ZoomCalloutLayout({
       </div>
 
       <div
-        className="absolute inset-x-0 bottom-0 h-[780px] z-25 pointer-events-none"
+        className="absolute inset-x-0 bottom-0 z-25 pointer-events-none"
         style={{
+          height: `${pm.scrimHeight}px`,
           background: `linear-gradient(to top, ${theme.bg_primary} 48%, ${hexToRgba(theme.bg_primary, 0.9)} 72%, transparent 100%)`,
         }}
       />
 
-      <div className="relative z-30 w-full pb-[110px] px-[84px] flex justify-center">
+      <div
+        className="relative z-30 w-full flex justify-center"
+        style={{ paddingBottom: `${pm.padBottom}px`, paddingLeft: `${pm.padX}px`, paddingRight: `${pm.padX}px` }}
+      >
         <SlideCopyBlock
           slide={slide}
           theme={theme}
+          headlineBasePx={pm.headlinePx}
+          subheadlineBasePx={pm.subheadlinePx}
           interactive={interactive}
           onEditField={onEditField}
         />

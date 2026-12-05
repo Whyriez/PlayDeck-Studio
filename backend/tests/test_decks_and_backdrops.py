@@ -372,3 +372,44 @@ def test_smart_frame_fit_edge_profiler_and_ios_frame(client: TestClient) -> None
     calibrated = cal_res.json()
     assert len(calibrated) == 2
     assert calibrated[0]["edge_profile"]["top_bg_hex"] == "#FFFFFF"
+
+
+def test_multi_resolution_and_aspect_ratio_presets(client: TestClient) -> None:
+    from app.schemas.deck import resolve_backdrop_dimensions
+
+    assert resolve_backdrop_dimensions("phone_1080x1920") == (768, 1344)
+    assert resolve_backdrop_dimensions("social_1080x1350") == (896, 1152)
+    assert resolve_backdrop_dimensions("social_1080x1440") == (896, 1152)
+    assert resolve_backdrop_dimensions("social_1080x1080") == (1024, 1024)
+    assert resolve_backdrop_dimensions("landscape_1440x1080") == (1152, 896)
+    assert resolve_backdrop_dimensions("landscape_1920x1080") == (1344, 768)
+    assert resolve_backdrop_dimensions("tablet_1920x1200") == (1344, 768)
+
+    proj = client.post("/api/projects", json={"name": "MultiRatio", "pitch": "IG + Landscape"}).json()
+    pid = proj["id"]
+    client.post(
+        f"/api/projects/{pid}/screenshots",
+        files=[
+            ("files", ("screen1.png", make_png_bytes(108, 234), "image/png")),
+            ("files", ("screen2.png", make_png_bytes(108, 234), "image/png")),
+        ],
+    )
+
+    with patch("app.routers.decks.analyze_project_for_deck", new=AsyncMock(return_value=_mock_blueprint())):
+        res = client.post(
+            f"/api/projects/{pid}/analyze",
+            json={
+                "language": "id",
+                "canvas_preset": "social_1080x1350",
+                "background_mode": "soft_mesh",
+            },
+        )
+    assert res.status_code == 200
+    completed = [l for l in res.text.splitlines() if l.startswith("data: ") and '"deck"' in l][0]
+    deck_data = json.loads(completed.removeprefix("data: "))["deck"]
+    assert deck_data["canvas_preset"] == "social_1080x1350"
+
+    for next_preset in ("social_1080x1080", "social_1080x1440", "landscape_1440x1080", "landscape_1920x1080"):
+        patched = client.patch(f"/api/decks/{deck_data['id']}", json={"canvas_preset": next_preset})
+        assert patched.status_code == 200
+        assert patched.json()["canvas_preset"] == next_preset
