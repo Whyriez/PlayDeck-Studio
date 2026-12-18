@@ -70,7 +70,7 @@ export function FeatureGraphicCanvas({
           className="w-1.5 h-1.5 rounded-full inline-block shrink-0"
           style={{ backgroundColor: theme.accent_color }}
         />
-        {appName}
+        <span style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>{appName}</span>
       </span>
 
       {interactive && editing === 'headline' ? (
@@ -172,7 +172,7 @@ export function FeatureGraphicCanvas({
                 <span className="shrink-0" style={{ color: theme.accent_color }}>
                   <Icon size={13} strokeWidth={2.2} />
                 </span>
-                {chip.text}
+                <span style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>{chip.text}</span>
               </span>
             );
           })}

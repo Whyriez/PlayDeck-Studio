@@ -111,7 +111,17 @@ export function SlideCopyBlock({
       }}
     >
       {slide.config.show_badge && (slide.badge_text || interactive) && (
-        <div className="mb-6">
+        <div
+          className="mb-6 w-full flex"
+          style={{
+            justifyContent:
+              resolvedAlign === 'left'
+                ? 'flex-start'
+                : resolvedAlign === 'right'
+                  ? 'flex-end'
+                  : 'center',
+          }}
+        >
           {interactive && editing === 'badge_text' ? (
             <input
               autoFocus
@@ -159,7 +169,9 @@ export function SlideCopyBlock({
                 className="w-2.5 h-2.5 rounded-full inline-block shrink-0"
                 style={{ backgroundColor: theme.accent_color }}
               />
-              {slide.badge_text || 'BADGE'}
+              <span style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>
+                {slide.badge_text || 'BADGE'}
+              </span>
             </span>
           )}
         </div>

@@ -209,6 +209,7 @@ export function FloatingChipsLayer({
               data-export-pill="true"
               className="flex items-center rounded-[22px] whitespace-nowrap"
               style={{
+                width: 'max-content',
                 gap: `${Math.round(16 * chipScale)}px`,
                 padding: `${Math.round(14 * chipScale)}px ${Math.round(22 * chipScale)}px`,
                 backgroundImage: cardBg,
