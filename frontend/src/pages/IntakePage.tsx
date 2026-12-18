@@ -11,22 +11,25 @@ import { CSS } from '@dnd-kit/utilities';
 import {
   AlertTriangle,
   ArrowLeft,
+  Check,
   CheckCircle2,
   FolderUp,
   GripVertical,
+  Layers,
   Loader2,
   RefreshCw,
   Sparkles,
   Trash2,
   Upload,
 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { analyzeProjectStream, api, extractFilesFromDataTransfer } from '../api/client';
 import { TopBar } from '../components/layout/TopBar';
 import { ProviderSettingsModal } from '../components/settings/ProviderSettingsModal';
 import {
   CANVAS_PRESET_LIST,
+  formatDeckLabel,
   getAssetUrl,
   getScreenshotLocaleStatus,
   resolveScreenshotsForLocale,
@@ -40,53 +43,126 @@ import {
 interface SortableShotProps {
   shot: Screenshot;
   index: number;
+  selected: boolean;
+  usedInDecks: string[];
+  canReorder: boolean;
+  onToggleSelect: (id: string) => void;
   onHintChange: (id: string, hint: string) => void;
   onReplace: (id: string, file: File) => void;
   onRemove: (id: string) => void;
 }
 
-function SortableScreenshotCard({ shot, index, onHintChange, onReplace, onRemove }: SortableShotProps) {
-  const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: shot.id });
+function SortableScreenshotCard({
+  shot,
+  index,
+  selected,
+  usedInDecks,
+  canReorder,
+  onToggleSelect,
+  onHintChange,
+  onReplace,
+  onRemove,
+}: SortableShotProps) {
+  const { attributes, listeners, setNodeRef, transform, transition } = useSortable({
+    id: shot.id,
+    disabled: !canReorder,
+  });
   const fileRef = useRef<HTMLInputElement>(null);
 
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
     backgroundColor: 'var(--bg-surface)',
-    borderColor: 'var(--border-subtle)',
+    borderColor: selected ? 'var(--accent-focus)' : 'var(--border-subtle)',
+    borderWidth: selected ? '1.5px' : '1px',
   };
 
   return (
-    <div ref={setNodeRef} style={style} className="rounded-[10px] border p-3 flex flex-col gap-2.5">
+    <div ref={setNodeRef} style={style} className="rounded-[10px] border p-3 flex flex-col gap-2.5 transition-colors">
       <div className="flex items-center justify-between gap-2">
         <button
           type="button"
-          {...attributes}
-          {...listeners}
-          className="flex items-center gap-1.5 text-[12px] font-mono-tech cursor-grab"
-          style={{ color: 'var(--text-secondary)' }}
+          {...(canReorder ? attributes : {})}
+          {...(canReorder ? listeners : {})}
+          title={canReorder ? 'Drag to reorder' : 'Switch filter to All to reorder'}
+          className={`flex items-center gap-1.5 text-[12px] font-mono-tech ${
+            canReorder ? 'cursor-grab' : 'cursor-default opacity-70'
+          }`}
+          style={{ color: selected ? 'var(--text-primary)' : 'var(--text-secondary)' }}
         >
           <GripVertical size={14} />
           <span>{String(index + 1).padStart(2, '0')}</span>
         </button>
-        <span
-          className="font-mono-tech text-[11px] px-1.5 py-0.5 rounded-[4px]"
-          style={{ backgroundColor: 'var(--bg-surface-subtle)', color: 'var(--text-secondary)' }}
-        >
-          {shot.width}×{shot.height}
-        </span>
+
+        <div className="flex items-center gap-1.5">
+          <span
+            className="font-mono-tech text-[10.5px] px-1.5 py-0.5 rounded-[4px]"
+            style={{ backgroundColor: 'var(--bg-surface-subtle)', color: 'var(--text-secondary)' }}
+          >
+            {shot.width}×{shot.height}
+          </span>
+          <button
+            type="button"
+            aria-pressed={selected}
+            onClick={() => onToggleSelect(shot.id)}
+            title={selected ? 'Exclude from this deck' : 'Include in this deck'}
+            className="w-6 h-6 rounded-[6px] border flex items-center justify-center cursor-pointer transition-colors"
+            style={
+              selected
+                ? {
+                    backgroundColor: 'var(--accent-primary)',
+                    borderColor: 'var(--accent-primary)',
+                    color: 'var(--accent-primary-text)',
+                  }
+                : {
+                    backgroundColor: 'var(--bg-app)',
+                    borderColor: 'var(--border-strong)',
+                    color: 'transparent',
+                  }
+            }
+          >
+            <Check size={13} strokeWidth={2.5} />
+          </button>
+        </div>
       </div>
 
-      <div
-        className="h-44 rounded-[8px] border overflow-hidden flex items-center justify-center p-2"
+      <button
+        type="button"
+        onClick={() => onToggleSelect(shot.id)}
+        title={`${shot.original_filename} · Click to ${selected ? 'deselect' : 'select'}`}
+        className="relative h-44 w-full rounded-[8px] border overflow-hidden flex items-center justify-center p-2 cursor-pointer"
         style={{ backgroundColor: 'var(--bg-canvas-stage)', borderColor: 'var(--border-subtle)' }}
       >
         <img
           src={getAssetUrl(shot.file_path, shot.version)}
           alt={shot.original_filename}
           crossOrigin="anonymous"
-          className="max-h-full max-w-full object-contain rounded-[4px]"
+          className={`max-h-full max-w-full object-contain rounded-[4px] transition-opacity ${
+            selected ? 'opacity-100' : 'opacity-50 hover:opacity-85'
+          }`}
         />
+
+        {usedInDecks.length > 0 && (
+          <span
+            title={`Already used in: ${usedInDecks.join(', ')}`}
+            className="absolute bottom-1.5 left-1.5 max-w-[calc(100%-12px)] truncate px-1.5 py-0.5 rounded-[4px] border text-[10px] font-medium"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-subtle)',
+              color: 'var(--text-secondary)',
+            }}
+          >
+            {usedInDecks.length === 1 ? `In ${usedInDecks[0]}` : `Used · ${usedInDecks.length} decks`}
+          </span>
+        )}
+      </button>
+
+      <div
+        className="font-mono-tech text-[10.5px] truncate px-0.5"
+        title={shot.original_filename}
+        style={{ color: 'var(--text-muted)' }}
+      >
+        {shot.original_filename}
       </div>
 
       <input
@@ -154,6 +230,7 @@ export function IntakePage() {
 
   const [project, setProject] = useState<ProjectDetail | null>(null);
   const [appName, setAppName] = useState('');
+  const [deckName, setDeckName] = useState('');
   const [pitch, setPitch] = useState('');
   const [language, setLanguage] = useState<'id' | 'en'>('id');
   const [canvasPreset, setCanvasPreset] = useState<CanvasPreset>('phone_1080x1920');
@@ -165,6 +242,10 @@ export function IntakePage() {
   const [frameMode, setFrameMode] = useState<'framed' | 'unframed'>('framed');
   const [deviceFrameOverride, setDeviceFrameOverride] = useState<DeviceFrame | 'auto'>('auto');
   const [smartFrameFit, setSmartFrameFit] = useState(true);
+
+  const [selectedShotIds, setSelectedShotIds] = useState<Set<string>>(() => new Set());
+  const [shotFilter, setShotFilter] = useState<'all' | 'unused' | 'selected'>('all');
+  const initializedProjectRef = useRef<string | null>(null);
 
   const [uploading, setUploading] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
@@ -183,6 +264,38 @@ export function IntakePage() {
         setProject(proj);
         setAppName(proj.name);
         setPitch(proj.pitch);
+
+        if (initializedProjectRef.current !== proj.id) {
+          initializedProjectRef.current = proj.id;
+          const latest = proj.decks[proj.decks.length - 1];
+          if (latest) {
+            if (latest.language === 'id' || latest.language === 'en') {
+              setLanguage(latest.language);
+            }
+            setCanvasPreset(latest.canvas_preset);
+          }
+
+          const usedIds = new Set<string>();
+          for (const d of proj.decks) {
+            for (const slide of d.slides) {
+              if (slide.screenshot_id) usedIds.add(slide.screenshot_id);
+              if (slide.secondary_screenshot_id) usedIds.add(slide.secondary_screenshot_id);
+            }
+          }
+          const sorted = [...proj.screenshots].sort((a, b) => a.sort_order - b.sort_order);
+          if (sorted.length <= 10 && proj.decks.length === 0) {
+            setSelectedShotIds(new Set(sorted.map((s) => s.id)));
+          } else {
+            const unused = sorted.filter((s) => !usedIds.has(s.id));
+            const initialPick =
+              unused.length > 0
+                ? unused.slice(0, 8)
+                : sorted.length <= 10
+                  ? sorted
+                  : sorted.slice(0, 8);
+            setSelectedShotIds(new Set(initialPick.map((s) => s.id)));
+          }
+        }
       })
       .catch((err) => setErrorMsg(err instanceof Error ? err.message : 'Failed to load project'));
   }, [projectId]);
@@ -201,6 +314,7 @@ export function IntakePage() {
       setErrorMsg(null);
       setUploading(true);
       try {
+        const prevIds = new Set((project?.screenshots ?? []).map((s) => s.id));
         let pid = project?.id;
         if (!pid) {
           const created = await api.createProject({
@@ -208,6 +322,7 @@ export function IntakePage() {
             pitch: pitch.trim(),
             category: 'Productivity',
           });
+          initializedProjectRef.current = created.id;
           setProject(created);
           pid = created.id;
           navigate(`/projects/${created.id}/intake`, { replace: true });
@@ -215,13 +330,31 @@ export function IntakePage() {
         await api.uploadScreenshots(pid, validFiles, undefined, language);
         const refreshed = await api.getProject(pid);
         setProject(refreshed);
+
+        const addedIds = refreshed.screenshots.filter((s) => !prevIds.has(s.id)).map((s) => s.id);
+        if (addedIds.length > 0) {
+          setSelectedShotIds((prev) => {
+            if (prev.size === 0 && addedIds.length > 10) {
+              return new Set(addedIds.slice(0, 8));
+            }
+            if (prev.size + addedIds.length <= 10) {
+              const next = new Set(prev);
+              addedIds.forEach((id) => next.add(id));
+              return next;
+            }
+            if (prev.size === 0) {
+              return new Set(addedIds.slice(0, 8));
+            }
+            return prev;
+          });
+        }
       } catch (err) {
         setErrorMsg(err instanceof Error ? err.message : 'Upload failed');
       } finally {
         setUploading(false);
       }
     },
-    [project?.id, appName, pitch, language, navigate]
+    [project?.id, project?.screenshots, appName, pitch, language, navigate]
   );
 
   // Prevent browser from navigating away when files are dropped anywhere on the page or pasted
@@ -305,6 +438,12 @@ export function IntakePage() {
         .filter((s) => s.id !== shotId)
         .map((s, idx) => ({ ...s, sort_order: idx })),
     });
+    setSelectedShotIds((prev) => {
+      if (!prev.has(shotId)) return prev;
+      const next = new Set(prev);
+      next.delete(shotId);
+      return next;
+    });
     try {
       await api.deleteScreenshot(project.id, shotId);
     } catch (err) {
@@ -313,8 +452,20 @@ export function IntakePage() {
     }
   };
 
+  const handleToggleShotSelect = (shotId: string) => {
+    setSelectedShotIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(shotId)) {
+        next.delete(shotId);
+      } else {
+        next.add(shotId);
+      }
+      return next;
+    });
+  };
+
   const handleDragEnd = async (event: DragEndEvent) => {
-    if (!project) return;
+    if (!project || shotFilter !== 'all') return;
     const { active, over } = event;
     if (!over || active.id === over.id) return;
     const oldIndex = project.screenshots.findIndex((s) => s.id === active.id);
@@ -330,6 +481,50 @@ export function IntakePage() {
     );
   };
 
+  const usedInDecksMap = useMemo(() => {
+    const map = new Map<string, string[]>();
+    const decks = project?.decks ?? [];
+    decks.forEach((d, deckIdx) => {
+      const label = formatDeckLabel(d, deckIdx);
+      for (const slide of d.slides) {
+        if (slide.screenshot_id) {
+          const list = map.get(slide.screenshot_id) ?? [];
+          if (!list.includes(label)) list.push(label);
+          map.set(slide.screenshot_id, list);
+        }
+        if (slide.secondary_screenshot_id) {
+          const list = map.get(slide.secondary_screenshot_id) ?? [];
+          if (!list.includes(label)) list.push(label);
+          map.set(slide.secondary_screenshot_id, list);
+        }
+      }
+    });
+    return map;
+  }, [project?.decks]);
+
+  const rawShots = project?.screenshots ?? [];
+  const shots = resolveScreenshotsForLocale(rawShots, language);
+  const unusedShots = shots.filter((s) => !usedInDecksMap.has(s.id));
+  const usedCount = shots.length - unusedShots.length;
+  const selectedShots = shots.filter((s) => selectedShotIds.has(s.id));
+  const visibleShots =
+    shotFilter === 'unused' ? unusedShots : shotFilter === 'selected' ? selectedShots : shots;
+
+  const handleSelectNextBatch = () => {
+    const pool = unusedShots.length > 0 ? unusedShots : shots;
+    if (pool.length === 0) return;
+    let lastSelectedIdx = -1;
+    pool.forEach((s, idx) => {
+      if (selectedShotIds.has(s.id)) lastSelectedIdx = idx;
+    });
+    let startIdx = lastSelectedIdx + 1;
+    if (lastSelectedIdx === -1 || startIdx >= pool.length) {
+      startIdx = 0;
+    }
+    const chunk = pool.slice(startIdx, startIdx + 8);
+    setSelectedShotIds(new Set(chunk.map((s) => s.id)));
+  };
+
   const handleGenerateDeck = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
@@ -338,7 +533,11 @@ export function IntakePage() {
       return;
     }
     if (!project || project.screenshots.length === 0) {
-      setErrorMsg('Please upload at least 1 screenshot (2–8 recommended).');
+      setErrorMsg('Please upload at least 1 screenshot (6–10 recommended per deck).');
+      return;
+    }
+    if (selectedShots.length === 0) {
+      setErrorMsg('Please select at least 1 screenshot to include in this deck.');
       return;
     }
 
@@ -352,6 +551,8 @@ export function IntakePage() {
       const deck = await analyzeProjectStream(
         project.id,
         {
+          name: deckName.trim() || null,
+          screenshot_ids: selectedShots.map((s) => s.id),
           language,
           canvas_preset: canvasPreset,
           tone,
@@ -384,8 +585,6 @@ export function IntakePage() {
     }
   };
 
-  const rawShots = project?.screenshots ?? [];
-  const shots = resolveScreenshotsForLocale(rawShots, language);
   const baseLang = project?.decks[0]?.language ?? language;
   const fallbackCount = rawShots.filter(
     (s) => getScreenshotLocaleStatus(s, language, baseLang) === 'fallback'
@@ -397,15 +596,32 @@ export function IntakePage() {
       <TopBar
         onOpenSettings={() => setSettingsOpen(true)}
         rightSlot={
-          <button
-            type="button"
-            onClick={() => navigate('/')}
-            className="h-8 px-3 rounded-[6px] border text-[13px] font-medium flex items-center gap-1.5 cursor-pointer"
-            style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
-          >
-            <ArrowLeft size={14} />
-            Dashboard
-          </button>
+          <div className="flex items-center gap-2">
+            {project && project.decks.length > 0 && (
+              <button
+                type="button"
+                onClick={() => navigate(`/projects/${project.id}/studio`)}
+                className="h-8 px-3 rounded-[6px] border text-[13px] font-medium flex items-center gap-1.5 cursor-pointer"
+                style={{
+                  borderColor: 'var(--border-strong)',
+                  backgroundColor: 'var(--bg-surface)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                <Layers size={14} />
+                Studio ({project.decks.length})
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => navigate('/')}
+              className="h-8 px-3 rounded-[6px] border text-[13px] font-medium flex items-center gap-1.5 cursor-pointer"
+              style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+            >
+              <ArrowLeft size={14} />
+              Dashboard
+            </button>
+          </div>
         }
       />
 
@@ -414,9 +630,9 @@ export function IntakePage() {
           {/* Left: Screenshot Staging Area */}
           <div className="lg:col-span-7 space-y-5">
             <div>
-              <h1 className="text-[20px] font-semibold tracking-tight">1. Upload Raw App Screenshots</h1>
+              <h1 className="text-[20px] font-semibold tracking-tight">1. Upload &amp; Pick Screenshots</h1>
               <p className="text-[13px] mt-1" style={{ color: 'var(--text-secondary)' }}>
-                Drop 2–8 lossless PNG/JPG screenshots. Pixels are never modified by AI.
+                Upload all app screenshots once, then check 6–10 screens per deck for focused Play Store or IG Carousel series.
               </p>
             </div>
 
@@ -542,24 +758,177 @@ export function IntakePage() {
               </div>
             )}
 
-            {/* Sortable Screenshots Grid */}
+            {/* Selection Toolbar + Filter + Sortable Screenshots Grid */}
             {shots.length > 0 && (
-              <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-                <SortableContext items={shots.map((s) => s.id)} strategy={rectSortingStrategy}>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5">
-                    {shots.map((shot, idx) => (
-                      <SortableScreenshotCard
-                        key={shot.id}
-                        shot={shot}
-                        index={idx}
-                        onHintChange={handleHintChange}
-                        onReplace={handleReplaceFile}
-                        onRemove={handleRemoveShot}
-                      />
-                    ))}
+              <div className="space-y-3">
+                <div
+                  className="rounded-[10px] border p-3 space-y-2.5"
+                  style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {selectedShots.length > 0 && (
+                        <span
+                          className="w-2 h-2 rounded-full shrink-0"
+                          style={{ backgroundColor: 'var(--accent-signal)' }}
+                        />
+                      )}
+                      <span className="text-[12.5px] font-semibold">
+                        <span className="font-mono-tech">{selectedShots.length}</span> /{' '}
+                        <span className="font-mono-tech">{shots.length}</span> selected for this deck
+                      </span>
+                      {usedCount > 0 && (
+                        <span
+                          className="font-mono-tech text-[10.5px] px-1.5 py-0.5 rounded-[4px] border"
+                          style={{
+                            borderColor: 'var(--border-subtle)',
+                            backgroundColor: 'var(--bg-surface-subtle)',
+                            color: 'var(--text-secondary)',
+                          }}
+                        >
+                          {unusedShots.length} unused
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {shots.length > 8 && (
+                        <button
+                          type="button"
+                          onClick={handleSelectNextBatch}
+                          className="h-7 px-2.5 rounded-[6px] text-[11px] font-medium cursor-pointer"
+                          style={{
+                            backgroundColor: 'var(--accent-primary)',
+                            color: 'var(--accent-primary-text)',
+                          }}
+                        >
+                          Next 8
+                        </button>
+                      )}
+                      {usedCount > 0 && unusedShots.length > 0 && unusedShots.length <= 12 && (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedShotIds(new Set(unusedShots.map((s) => s.id)))}
+                          className="h-7 px-2.5 rounded-[6px] border text-[11px] font-medium cursor-pointer"
+                          style={{
+                            borderColor: 'var(--border-strong)',
+                            backgroundColor: 'var(--bg-app)',
+                            color: 'var(--text-primary)',
+                          }}
+                        >
+                          Unused ({unusedShots.length})
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setSelectedShotIds(new Set(shots.map((s) => s.id)))}
+                        className="h-7 px-2 rounded-[6px] border text-[11px] font-medium cursor-pointer"
+                        style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+                      >
+                        All
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedShotIds(new Set())}
+                        className="h-7 px-2 rounded-[6px] border text-[11px] font-medium cursor-pointer"
+                        style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+                      >
+                        Clear
+                      </button>
+                    </div>
                   </div>
-                </SortableContext>
-              </DndContext>
+
+                  {(usedCount > 0 || shots.length > 8) && (
+                    <div className="flex items-center gap-1.5 flex-wrap pt-1 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+                      {(
+                        [
+                          { id: 'all' as const, label: `All (${shots.length})` },
+                          { id: 'unused' as const, label: `Unused (${unusedShots.length})` },
+                          { id: 'selected' as const, label: `Selected (${selectedShots.length})` },
+                        ]
+                      ).map((tab) => {
+                        const active = shotFilter === tab.id;
+                        return (
+                          <button
+                            key={tab.id}
+                            type="button"
+                            onClick={() => setShotFilter(tab.id)}
+                            className="h-6 px-2.5 rounded-[5px] text-[11px] font-medium cursor-pointer transition-colors"
+                            style={
+                              active
+                                ? {
+                                    backgroundColor: 'var(--bg-surface-subtle)',
+                                    color: 'var(--text-primary)',
+                                    border: '1px solid var(--border-strong)',
+                                  }
+                                : {
+                                    backgroundColor: 'transparent',
+                                    color: 'var(--text-muted)',
+                                    border: '1px solid transparent',
+                                  }
+                            }
+                          >
+                            {tab.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {selectedShots.length > 10 && (
+                  <div
+                    className="rounded-[8px] border px-3 py-2 text-[11.5px] flex items-start gap-2"
+                    style={{
+                      borderColor: 'var(--status-warning)',
+                      backgroundColor: 'var(--bg-surface)',
+                      color: 'var(--status-warning)',
+                    }}
+                  >
+                    <AlertTriangle size={14} className="shrink-0 mt-0.5" />
+                    <span>
+                      <strong>{selectedShots.length} screens selected.</strong> 6–10 screens per deck is optimal for IG Carousel engagement &amp; fast, reliable Gemini Vision analysis. You can still generate, or split into Part 1 / Part 2 decks.
+                    </span>
+                  </div>
+                )}
+
+                {visibleShots.length > 0 ? (
+                  <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+                    <SortableContext items={visibleShots.map((s) => s.id)} strategy={rectSortingStrategy}>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5">
+                        {visibleShots.map((shot) => {
+                          const globalIdx = shots.findIndex((s) => s.id === shot.id);
+                          return (
+                            <SortableScreenshotCard
+                              key={shot.id}
+                              shot={shot}
+                              index={globalIdx === -1 ? 0 : globalIdx}
+                              selected={selectedShotIds.has(shot.id)}
+                              usedInDecks={usedInDecksMap.get(shot.id) ?? []}
+                              canReorder={shotFilter === 'all'}
+                              onToggleSelect={handleToggleShotSelect}
+                              onHintChange={handleHintChange}
+                              onReplace={handleReplaceFile}
+                              onRemove={handleRemoveShot}
+                            />
+                          );
+                        })}
+                      </div>
+                    </SortableContext>
+                  </DndContext>
+                ) : (
+                  <div
+                    className="rounded-[10px] border p-6 text-center text-[12px]"
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      borderColor: 'var(--border-subtle)',
+                      color: 'var(--text-muted)',
+                    }}
+                  >
+                    No screenshots match the current filter.
+                  </div>
+                )}
+              </div>
             )}
 
             {/* Extracted Palette Bar */}
@@ -610,7 +979,7 @@ export function IntakePage() {
             <div>
               <h2 className="text-[16px] font-semibold">2. Deck Brief &amp; Direction</h2>
               <p className="text-[12px] mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-                Gemini Vision analyzes all screens together in a single holistic pass.
+                Gemini Vision analyzes your selected screenshots together in a single holistic pass.
               </p>
             </div>
 
@@ -625,6 +994,23 @@ export function IntakePage() {
                 className="w-full h-9 px-3 rounded-[6px] border text-[13px] outline-none"
                 style={{
                   borderColor: 'var(--border-strong)',
+                  backgroundColor: 'var(--bg-app)',
+                  color: 'var(--text-primary)',
+                }}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-[12px] font-medium">Deck / Series Name (optional)</label>
+              <input
+                type="text"
+                maxLength={120}
+                value={deckName}
+                onChange={(e) => setDeckName(e.target.value)}
+                placeholder="e.g. IG Carousel Part 1 — Core Features (optional)"
+                className="w-full h-9 px-3 rounded-[6px] border text-[13px] outline-none"
+                style={{
+                  borderColor: 'var(--border-subtle)',
                   backgroundColor: 'var(--bg-app)',
                   color: 'var(--text-primary)',
                 }}
@@ -905,12 +1291,12 @@ export function IntakePage() {
 
             <button
               type="submit"
-              disabled={analyzing || uploading}
-              className="w-full h-10 rounded-[8px] text-[13px] font-semibold flex items-center justify-center gap-2 cursor-pointer"
+              disabled={analyzing || uploading || selectedShots.length === 0}
+              className="w-full h-10 rounded-[8px] text-[13px] font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
               style={{ backgroundColor: 'var(--accent-primary)', color: 'var(--accent-primary-text)' }}
             >
               <Sparkles size={15} />
-              Analyze &amp; Generate Deck
+              {`Analyze & Generate Deck (${selectedShots.length} ${selectedShots.length === 1 ? 'screen' : 'screens'})`}
             </button>
           </form>
         </div>
@@ -927,15 +1313,15 @@ export function IntakePage() {
               <span className="font-mono-tech text-[11px] uppercase" style={{ color: 'var(--accent-signal)' }}>
                 Gemini Vision Pipeline
               </span>
-              <h3 className="text-[16px] font-semibold mt-1">Composing Play Store Deck</h3>
+              <h3 className="text-[16px] font-semibold mt-1">Composing Deck ({selectedShots.length} Screens)</h3>
               <p className="text-[12px] mt-1" style={{ color: 'var(--text-secondary)' }}>
                 {analysisMessage}
               </p>
             </div>
 
-            {shots.length > 0 && (
+            {selectedShots.length > 0 && (
               <div className="flex items-center gap-2 overflow-x-auto pb-1">
-                {shots.slice(0, 6).map((s) => (
+                {selectedShots.slice(0, 8).map((s) => (
                   <img
                     key={s.id}
                     src={getAssetUrl(s.file_path, s.version)}

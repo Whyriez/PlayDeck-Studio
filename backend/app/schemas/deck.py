@@ -188,6 +188,7 @@ class ReorderSlidesRequest(BaseModel):
 
 class AnalyzeDeckRequest(BaseModel):
     name: Optional[str] = Field(default=None, max_length=120)
+    screenshot_ids: Optional[list[str]] = None
     language: str = "id"
     canvas_preset: CanvasPreset = "phone_1080x1920"
     tone: str = "clean_professional"

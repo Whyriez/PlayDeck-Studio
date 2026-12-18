@@ -84,11 +84,27 @@ async def analyze_project(
     if project is None:
         raise HTTPException(status_code=404, detail="Project not found.")
 
-    shots = sorted(project.screenshots, key=lambda s: s.sort_order)
-    if not shots:
+    all_shots = sorted(project.screenshots, key=lambda s: s.sort_order)
+    if not all_shots:
         raise HTTPException(
             status_code=400, detail="Upload at least 1 screenshot before running AI analysis."
         )
+
+    if payload.screenshot_ids is not None:
+        requested_ids = list(dict.fromkeys(payload.screenshot_ids))
+        if not requested_ids:
+            raise HTTPException(
+                status_code=400, detail="Select at least 1 screenshot before running AI analysis."
+            )
+        shot_by_id = {s.id: s for s in all_shots}
+        missing = [sid for sid in requested_ids if sid not in shot_by_id]
+        if missing:
+            raise HTTPException(
+                status_code=400, detail="One or more selected screenshots were not found in this project."
+            )
+        shots = [shot_by_id[sid] for sid in requested_ids]
+    else:
+        shots = all_shots
 
     async def event_stream() -> AsyncGenerator[str, None]:
         try:

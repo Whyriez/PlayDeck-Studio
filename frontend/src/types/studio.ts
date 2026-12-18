@@ -446,6 +446,8 @@ export interface ProviderTestResponse {
 }
 
 export interface AnalyzeDeckPayload {
+  name?: string | null;
+  screenshot_ids?: string[] | null;
   language: string;
   canvas_preset: CanvasPreset;
   tone: string;

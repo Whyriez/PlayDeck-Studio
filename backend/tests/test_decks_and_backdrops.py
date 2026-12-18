@@ -413,3 +413,65 @@ def test_multi_resolution_and_aspect_ratio_presets(client: TestClient) -> None:
         patched = client.patch(f"/api/decks/{deck_data['id']}", json={"canvas_preset": next_preset})
         assert patched.status_code == 200
         assert patched.json()["canvas_preset"] == next_preset
+
+
+def test_sse_analyze_with_selected_screenshot_subset_and_name(client: TestClient) -> None:
+    proj = client.post("/api/projects", json={"name": "IGSeries", "pitch": "Multi-part feed"}).json()
+    pid = proj["id"]
+    up = client.post(
+        f"/api/projects/{pid}/screenshots",
+        files=[
+            ("files", ("s1.png", make_png_bytes(108, 192, (10, 10, 10)), "image/png")),
+            ("files", ("s2.png", make_png_bytes(108, 192, (20, 20, 20)), "image/png")),
+            ("files", ("s3.png", make_png_bytes(108, 192, (30, 30, 30)), "image/png")),
+            ("files", ("s4.png", make_png_bytes(108, 192, (40, 40, 40)), "image/png")),
+        ],
+    )
+    assert up.status_code == 200
+    uploaded_shots = up.json()["screenshots"]
+    assert len(uploaded_shots) == 4
+    s2_id = uploaded_shots[1]["id"]
+    s4_id = uploaded_shots[3]["id"]
+
+    # Empty list and unknown ID should return HTTP 400
+    empty_res = client.post(
+        f"/api/projects/{pid}/analyze",
+        json={"language": "id", "background_mode": "soft_mesh", "screenshot_ids": []},
+    )
+    assert empty_res.status_code == 400
+
+    missing_res = client.post(
+        f"/api/projects/{pid}/analyze",
+        json={"language": "id", "background_mode": "soft_mesh", "screenshot_ids": ["missing-id"]},
+    )
+    assert missing_res.status_code == 400
+
+    captured_shot_ids: list[str] = []
+
+    async def fake_analyze(*args, **kwargs):
+        captured_shot_ids.extend([s.id for s in kwargs["screenshots"]])
+        return _mock_blueprint()
+
+    with patch("app.routers.decks.analyze_project_for_deck", side_effect=fake_analyze):
+        res = client.post(
+            f"/api/projects/{pid}/analyze",
+            json={
+                "name": "IG Part 2",
+                "screenshot_ids": [s2_id, s4_id],
+                "language": "id",
+                "canvas_preset": "social_1080x1350",
+                "background_mode": "soft_mesh",
+            },
+        )
+    assert res.status_code == 200
+    assert captured_shot_ids == [s2_id, s4_id]
+
+    completed = [l for l in res.text.splitlines() if l.startswith("data: ") and '"deck"' in l][0]
+    deck_data = json.loads(completed.removeprefix("data: "))["deck"]
+    assert deck_data["name"] == "IG Part 2"
+    assert len(deck_data["slides"]) == 2
+    assert deck_data["slides"][0]["screenshot_id"] == s2_id
+    assert deck_data["slides"][1]["screenshot_id"] == s4_id
+    assert deck_data["slides"][1]["secondary_screenshot_id"] == s2_id
+    assert deck_data["feature_graphic"]["primary_screenshot_id"] == s2_id
+    assert deck_data["feature_graphic"]["secondary_screenshot_id"] == s4_id
