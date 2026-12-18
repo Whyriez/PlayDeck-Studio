@@ -55,7 +55,7 @@ export function SplitCardEditorialLayout({
             borderColor: hexToRgba(theme.headline_color, 0.14),
           }}
         >
-          <div style={{ transform: `translateY(${slide.config.device_offset_y}px)` }}>
+          <div>
             <DeviceFrame
               frame={theme.device_frame}
               screenshot={primaryScreenshot}
@@ -118,7 +118,7 @@ export function SplitCardEditorialLayout({
           borderColor: hexToRgba(theme.headline_color, 0.14),
         }}
       >
-        <div style={{ transform: `translateY(${slide.config.device_offset_y}px)` }}>
+        <div>
           <DeviceFrame
             frame={theme.device_frame}
             screenshot={primaryScreenshot}

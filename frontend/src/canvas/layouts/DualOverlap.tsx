@@ -38,7 +38,7 @@ export function DualOverlapLayout({
       screenshot: secondaryScreenshot,
       heightBudget: Math.round(canvasHeight * 0.68),
       maxWidthFraction: 0.32,
-      deviceScale: slide.config.device_scale,
+      deviceScale: slide.config.secondary_scale ?? 1,
     });
 
     return (
@@ -62,7 +62,6 @@ export function DualOverlapLayout({
           className="w-[58%] relative flex items-center justify-center"
           style={{
             height: `${Math.round(canvasHeight * 0.76)}px`,
-            transform: `translateY(${slide.config.device_offset_y}px)`,
           }}
         >
           {hasSecondary && (
@@ -81,6 +80,7 @@ export function DualOverlapLayout({
                 width={bgWidth}
                 showShadow={slide.config.show_shadow}
                 bgPrimaryHex={theme.bg_primary}
+                interactiveElementId="secondary_device"
               />
             </div>
           )}
@@ -109,7 +109,7 @@ export function DualOverlapLayout({
 
   if (isWebShot) {
     const fgWebWidth = computePortraitWebWidth(canvasWidth, 0.8, slide.config.device_scale);
-    const bgWebWidth = computePortraitWebWidth(canvasWidth, 0.74, slide.config.device_scale);
+    const bgWebWidth = computePortraitWebWidth(canvasWidth, 0.74, slide.config.secondary_scale ?? 1);
     const singleWebWidth = computePortraitWebWidth(canvasWidth, 0.9, slide.config.device_scale);
 
     return (
@@ -138,7 +138,7 @@ export function DualOverlapLayout({
               className="absolute z-20"
               style={{
                 left: '44px',
-                top: `${28 + slide.config.device_offset_y}px`,
+                top: '28px',
                 transform: 'rotate(-2.5deg)',
                 opacity: 0.94,
               }}
@@ -149,13 +149,14 @@ export function DualOverlapLayout({
                 width={bgWebWidth}
                 showShadow={slide.config.show_shadow}
                 bgPrimaryHex={theme.bg_primary}
+                interactiveElementId="secondary_device"
               />
             </div>
             <div
               className="absolute z-25"
               style={{
                 right: '44px',
-                bottom: `${56 - slide.config.device_offset_y}px`,
+                bottom: '56px',
                 transform: 'rotate(2deg)',
               }}
             >
@@ -173,7 +174,6 @@ export function DualOverlapLayout({
             className="flex-1 w-full flex items-center justify-center z-20"
             style={{
               paddingBottom: `${Math.round(pm.padBottom * 0.8)}px`,
-              transform: `translateY(${slide.config.device_offset_y}px)`,
             }}
           >
             <DeviceFrame
@@ -190,7 +190,7 @@ export function DualOverlapLayout({
   }
 
   const fgWidth = Math.round(660 * pm.deviceWidthScale * slide.config.device_scale);
-  const bgWidth = Math.round(600 * pm.deviceWidthScale * slide.config.device_scale);
+  const bgWidth = Math.round(600 * pm.deviceWidthScale * (slide.config.secondary_scale ?? 1));
 
   return (
     <div className="relative z-20 w-full h-full flex flex-col items-center">
@@ -218,7 +218,7 @@ export function DualOverlapLayout({
             className="absolute z-20"
             style={{
               left: `${Math.round(48 + (1 - pm.deviceWidthScale) * 56)}px`,
-              top: `${Math.round(pm.deviceTop * 1.15) + slide.config.device_offset_y}px`,
+              top: `${Math.round(pm.deviceTop * 1.15)}px`,
               transform: 'rotate(-4deg)',
               opacity: 0.92,
             }}
@@ -229,13 +229,14 @@ export function DualOverlapLayout({
               width={bgWidth}
               showShadow={slide.config.show_shadow}
               bgPrimaryHex={theme.bg_primary}
+              interactiveElementId="secondary_device"
             />
           </div>
           <div
             className="absolute z-25"
             style={{
               right: `${Math.round(48 + (1 - pm.deviceWidthScale) * 56)}px`,
-              top: `${pm.deviceTop + slide.config.device_offset_y}px`,
+              top: `${pm.deviceTop}px`,
               transform: 'rotate(3deg)',
             }}
           >
@@ -252,7 +253,7 @@ export function DualOverlapLayout({
         <div
           className="absolute left-1/2 z-20"
           style={{
-            top: `${pm.deviceTop + slide.config.device_offset_y}px`,
+            top: `${pm.deviceTop}px`,
             transform: 'translateX(-50%)',
           }}
         >

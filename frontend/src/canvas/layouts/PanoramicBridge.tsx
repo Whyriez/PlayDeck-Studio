@@ -62,7 +62,6 @@ export function PanoramicBridgeLayout({
           className="absolute z-20"
           style={{
             right: `${Math.round(-canvasWidth * 0.03)}px`,
-            transform: `translateY(${slide.config.device_offset_y}px)`,
           }}
         >
           <DeviceFrame
@@ -123,7 +122,6 @@ export function PanoramicBridgeLayout({
             style={{
               right: anchorRight ? '-130px' : undefined,
               left: !anchorRight ? '-130px' : undefined,
-              transform: `translateY(${slide.config.device_offset_y}px)`,
             }}
           >
             <DeviceFrame
@@ -176,7 +174,7 @@ export function PanoramicBridgeLayout({
       <div
         className="absolute z-20"
         style={{
-          top: `${pm.deviceTop + slide.config.device_offset_y}px`,
+          top: `${pm.deviceTop}px`,
           right: anchorRight ? '-160px' : undefined,
           left: !anchorRight ? '-160px' : undefined,
         }}

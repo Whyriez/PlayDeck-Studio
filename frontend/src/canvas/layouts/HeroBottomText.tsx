@@ -36,10 +36,7 @@ export function HeroBottomTextLayout({
         className="relative z-20 w-full h-full flex items-center"
         style={{ paddingLeft: `${lm.padX}px`, paddingRight: `${lm.padX}px`, gap: `${lm.gapPx}px` }}
       >
-        <div
-          className="w-[57%] flex justify-center"
-          style={{ transform: `translateY(${slide.config.device_offset_y}px)` }}
-        >
+        <div className="w-[57%] flex justify-center">
           <DeviceFrame
             frame={theme.device_frame}
             screenshot={primaryScreenshot}
@@ -70,8 +67,8 @@ export function HeroBottomTextLayout({
     ? computePortraitWebWidth(canvasWidth, 0.92, slide.config.device_scale)
     : Math.round(740 * pm.deviceWidthScale * slide.config.device_scale);
   const portraitTop = isWebShot
-    ? Math.round(canvasHeight * 0.075) + slide.config.device_offset_y
-    : pm.heroBottomDeviceTop + slide.config.device_offset_y;
+    ? Math.round(canvasHeight * 0.075)
+    : pm.heroBottomDeviceTop;
 
   return (
     <div className="relative z-20 w-full h-full flex flex-col justify-end">

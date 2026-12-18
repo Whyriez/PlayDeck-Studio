@@ -827,8 +827,56 @@ export function InspectorPanel({
                   )}
                 </div>
 
-                {/* Geometry Sliders */}
+                {/* Geometry Sliders & Canvas Transform Controls */}
                 <div className="space-y-3 pt-1">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                      Transform (or Drag on Canvas)
+                    </span>
+                    {((activeSlide.config.device_offset_x ?? 0) !== 0 ||
+                      activeSlide.config.device_offset_y !== 0 ||
+                      Math.abs(activeSlide.config.device_rotation ?? 0) > 0.05 ||
+                      Math.abs(activeSlide.config.device_scale - 1) > 0.005 ||
+                      (activeSlide.config.secondary_offset_x ?? 0) !== 0 ||
+                      (activeSlide.config.secondary_offset_y ?? 0) !== 0 ||
+                      Math.abs((activeSlide.config.secondary_scale ?? 1) - 1) > 0.005 ||
+                      (activeSlide.config.copy_offset_x ?? 0) !== 0 ||
+                      (activeSlide.config.copy_offset_y ?? 0) !== 0 ||
+                      activeSlide.config.copy_width_pct != null ||
+                      Object.keys(activeSlide.config.chip_transforms ?? {}).length > 0) && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateSlideLocal(activeSlide.id, (s) => ({
+                            ...s,
+                            config: {
+                              ...s.config,
+                              device_scale: 1,
+                              device_offset_x: 0,
+                              device_offset_y: 0,
+                              device_rotation: 0,
+                              secondary_offset_x: 0,
+                              secondary_offset_y: 0,
+                              secondary_scale: 1,
+                              copy_offset_x: 0,
+                              copy_offset_y: 0,
+                              copy_width_pct: null,
+                              chip_transforms: {},
+                            },
+                          }))
+                        }
+                        className="text-[11px] font-medium px-2 py-0.5 rounded border cursor-pointer"
+                        style={{
+                          borderColor: 'var(--border-subtle)',
+                          backgroundColor: 'var(--bg-app)',
+                          color: 'var(--text-primary)',
+                        }}
+                      >
+                        Reset Canvas Positions
+                      </button>
+                    )}
+                  </div>
+
                   <div>
                     <div className="flex justify-between text-[12px] mb-1">
                       <span>Device Scale</span>
@@ -836,8 +884,8 @@ export function InspectorPanel({
                     </div>
                     <input
                       type="range"
-                      min={0.65}
-                      max={1.65}
+                      min={0.35}
+                      max={2.2}
                       step={0.02}
                       value={activeSlide.config.device_scale}
                       onChange={(e) =>
@@ -852,19 +900,61 @@ export function InspectorPanel({
 
                   <div>
                     <div className="flex justify-between text-[12px] mb-1">
+                      <span>Horizontal Offset</span>
+                      <span className="font-mono-tech">{activeSlide.config.device_offset_x ?? 0}px</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={-600}
+                      max={600}
+                      step={5}
+                      value={activeSlide.config.device_offset_x ?? 0}
+                      onChange={(e) =>
+                        updateSlideLocal(activeSlide.id, (s) => ({
+                          ...s,
+                          config: { ...s.config, device_offset_x: Number(e.target.value) },
+                        }))
+                      }
+                      className="w-full"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between text-[12px] mb-1">
                       <span>Vertical Offset</span>
                       <span className="font-mono-tech">{activeSlide.config.device_offset_y}px</span>
                     </div>
                     <input
                       type="range"
-                      min={-200}
-                      max={200}
-                      step={10}
+                      min={-600}
+                      max={600}
+                      step={5}
                       value={activeSlide.config.device_offset_y}
                       onChange={(e) =>
                         updateSlideLocal(activeSlide.id, (s) => ({
                           ...s,
                           config: { ...s.config, device_offset_y: Number(e.target.value) },
+                        }))
+                      }
+                      className="w-full"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between text-[12px] mb-1">
+                      <span>Rotation</span>
+                      <span className="font-mono-tech">{activeSlide.config.device_rotation ?? 0}°</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={-45}
+                      max={45}
+                      step={0.5}
+                      value={activeSlide.config.device_rotation ?? 0}
+                      onChange={(e) =>
+                        updateSlideLocal(activeSlide.id, (s) => ({
+                          ...s,
+                          config: { ...s.config, device_rotation: Number(e.target.value) },
                         }))
                       }
                       className="w-full"

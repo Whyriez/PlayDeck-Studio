@@ -421,6 +421,14 @@ export function StageViewport({
                   generatedAssets={generatedAssets}
                   showSafeZones={showSafeZones}
                   interactive
+                  canvasScale={activeScale}
+                  onPatchConfig={(patcher, opts) =>
+                    updateSlideLocal(
+                      activeSlide.id,
+                      (s) => ({ ...s, config: patcher(s.config) }),
+                      opts
+                    )
+                  }
                   onEditField={(field, val) =>
                     updateSlideLocal(activeSlide.id, (s) => ({ ...s, [field]: val }))
                   }

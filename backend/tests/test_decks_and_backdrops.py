@@ -476,3 +476,30 @@ def test_sse_analyze_with_selected_screenshot_subset_and_name(client: TestClient
     assert deck_data["slides"][1]["secondary_screenshot_id"] == s2_id
     assert deck_data["feature_graphic"]["primary_screenshot_id"] == s2_id
     assert deck_data["feature_graphic"]["secondary_screenshot_id"] == s4_id
+
+    # Verify canvas direct-manipulation transform fields persist via PATCH /api/slides/{id}
+    first_slide = deck_data["slides"][0]
+    updated_cfg = {
+        **first_slide["config"],
+        "device_offset_x": -48,
+        "device_offset_y": 32,
+        "device_rotation": -6.5,
+        "device_scale": 1.35,
+        "copy_offset_x": 16,
+        "copy_offset_y": -20,
+        "copy_width_pct": 85,
+        "chip_transforms": {
+            "chip_0": {"offset_x": 40, "offset_y": -15, "scale": 1.25},
+        },
+    }
+    patch_res = client.patch(f"/api/slides/{first_slide['id']}", json={"config": updated_cfg})
+    assert patch_res.status_code == 200
+    saved_cfg = patch_res.json()["config"]
+    assert saved_cfg["device_offset_x"] == -48
+    assert saved_cfg["device_offset_y"] == 32
+    assert saved_cfg["device_rotation"] == -6.5
+    assert saved_cfg["device_scale"] == 1.35
+    assert saved_cfg["copy_offset_x"] == 16
+    assert saved_cfg["copy_offset_y"] == -20
+    assert saved_cfg["copy_width_pct"] == 85
+    assert saved_cfg["chip_transforms"]["chip_0"] == {"offset_x": 40, "offset_y": -15, "scale": 1.25}

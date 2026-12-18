@@ -47,10 +47,7 @@ export function HeroCenterLayout({
             onEditField={onEditField}
           />
         </div>
-        <div
-          className="w-[57%] flex justify-center"
-          style={{ transform: `translateY(${slide.config.device_offset_y}px)` }}
-        >
+        <div className="w-[57%] flex justify-center">
           <DeviceFrame
             frame={theme.device_frame}
             screenshot={primaryScreenshot}
@@ -91,7 +88,6 @@ export function HeroCenterLayout({
           className="flex-1 w-full flex items-center justify-center z-20"
           style={{
             paddingBottom: `${Math.round(pm.padBottom * 0.9)}px`,
-            transform: `translateY(${slide.config.device_offset_y}px)`,
           }}
         >
           <DeviceFrame
@@ -126,7 +122,7 @@ export function HeroCenterLayout({
       <div
         className="absolute left-1/2 z-20"
         style={{
-          top: `${pm.deviceTop + slide.config.device_offset_y}px`,
+          top: `${pm.deviceTop}px`,
           transform: 'translateX(-50%)',
         }}
       >

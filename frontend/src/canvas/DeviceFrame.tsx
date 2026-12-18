@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react';
+import { CanvasInteractionContext, CanvasTransformBox } from './CanvasTransformBox';
 import { relativeLuminance } from '../utils/color';
 import {
   getAssetUrl,
@@ -19,6 +20,7 @@ interface DeviceFrameProps {
   bgPrimaryHex?: string;
   aspectRatio?: string;
   className?: string;
+  interactiveElementId?: 'device' | 'secondary_device';
 }
 
 const IOS_FONT_STACK = '-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", sans-serif';
@@ -53,7 +55,7 @@ function StatusIcons({ ink, sizePx, iosStyle }: { ink: string; sizePx: number; i
   );
 }
 
-export function DeviceFrame({
+function DeviceFrameBody({
   frame,
   screenshot,
   width,
@@ -848,5 +850,67 @@ export function DeviceFrame({
         )}
       </div>
     </div>
+  );
+}
+
+export function DeviceFrame(props: DeviceFrameProps) {
+  const slideCfg = useContext(SlideConfigContext);
+  const interaction = useContext(CanvasInteractionContext);
+  const elementId = props.interactiveElementId ?? 'device';
+
+  if (!interaction?.inSlideCanvas || !slideCfg) {
+    return <DeviceFrameBody {...props} />;
+  }
+
+  const isSecondary = elementId === 'secondary_device';
+  const offsetX = isSecondary ? (slideCfg.secondary_offset_x ?? 0) : (slideCfg.device_offset_x ?? 0);
+  const offsetY = isSecondary ? (slideCfg.secondary_offset_y ?? 0) : (slideCfg.device_offset_y ?? 0);
+  const scale = isSecondary ? (slideCfg.secondary_scale ?? 1) : (slideCfg.device_scale ?? 1);
+  const rotation = isSecondary ? 0 : (slideCfg.device_rotation ?? 0);
+
+  return (
+    <CanvasTransformBox
+      elementId={elementId}
+      label={isSecondary ? 'Device 2' : 'Device'}
+      offsetX={offsetX}
+      offsetY={offsetY}
+      scale={scale}
+      rotation={rotation}
+      minScale={0.35}
+      maxScale={2.4}
+      allowResize
+      allowRotate={!isSecondary}
+      onChange={(next, phase) => {
+        interaction.onPatchConfig?.(
+          (cfg) =>
+            isSecondary
+              ? {
+                  ...cfg,
+                  secondary_offset_x: next.offsetX,
+                  secondary_offset_y: next.offsetY,
+                  secondary_scale: next.scale,
+                }
+              : {
+                  ...cfg,
+                  device_offset_x: next.offsetX,
+                  device_offset_y: next.offsetY,
+                  device_scale: next.scale,
+                  device_rotation: next.rotation,
+                },
+          { pushHistory: phase === 'start', persist: phase === 'end' }
+        );
+      }}
+      onReset={() => {
+        interaction.onPatchConfig?.(
+          (cfg) =>
+            isSecondary
+              ? { ...cfg, secondary_offset_x: 0, secondary_offset_y: 0, secondary_scale: 1 }
+              : { ...cfg, device_offset_x: 0, device_offset_y: 0, device_scale: 1, device_rotation: 0 },
+          { pushHistory: true, persist: true }
+        );
+      }}
+    >
+      <DeviceFrameBody {...props} />
+    </CanvasTransformBox>
   );
 }

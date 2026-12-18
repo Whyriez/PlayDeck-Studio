@@ -208,12 +208,27 @@ export interface DeckTheme {
   bottom_crop_adjust_pct?: number;
 }
 
+export interface ChipTransform {
+  offset_x: number;
+  offset_y: number;
+  scale: number;
+}
+
 export interface SlideConfig {
   show_badge: boolean;
   text_align: TextAlign;
   headline_scale: number;
   device_scale: number;
+  device_offset_x?: number;
   device_offset_y: number;
+  device_rotation?: number;
+  secondary_offset_x?: number;
+  secondary_offset_y?: number;
+  secondary_scale?: number;
+  copy_offset_x?: number;
+  copy_offset_y?: number;
+  copy_width_pct?: number | null;
+  chip_transforms?: Record<string, ChipTransform>;
   show_shadow: boolean;
   highlight_word?: string;
   show_chips?: boolean;

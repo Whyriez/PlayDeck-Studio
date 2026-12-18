@@ -68,12 +68,27 @@ class DeckTheme(BaseModel):
     bottom_crop_adjust_pct: float = Field(default=0.0, ge=-5.0, le=8.0)
 
 
+class ChipTransform(BaseModel):
+    offset_x: int = Field(default=0, ge=-1400, le=1400)
+    offset_y: int = Field(default=0, ge=-1400, le=1400)
+    scale: float = Field(default=1.0, ge=0.5, le=2.2)
+
+
 class SlideConfig(BaseModel):
     show_badge: bool = True
     text_align: TextAlign = "center"
-    headline_scale: float = Field(default=1.0, ge=0.6, le=1.6)
-    device_scale: float = Field(default=1.0, ge=0.6, le=1.8)
-    device_offset_y: int = Field(default=0, ge=-300, le=300)
+    headline_scale: float = Field(default=1.0, ge=0.45, le=2.2)
+    device_scale: float = Field(default=1.0, ge=0.35, le=2.4)
+    device_offset_x: int = Field(default=0, ge=-1200, le=1200)
+    device_offset_y: int = Field(default=0, ge=-1200, le=1200)
+    device_rotation: float = Field(default=0.0, ge=-45.0, le=45.0)
+    secondary_offset_x: int = Field(default=0, ge=-1200, le=1200)
+    secondary_offset_y: int = Field(default=0, ge=-1200, le=1200)
+    secondary_scale: float = Field(default=1.0, ge=0.35, le=2.4)
+    copy_offset_x: int = Field(default=0, ge=-1200, le=1200)
+    copy_offset_y: int = Field(default=0, ge=-1200, le=1200)
+    copy_width_pct: Optional[int] = Field(default=None, ge=35, le=100)
+    chip_transforms: dict[str, ChipTransform] = Field(default_factory=dict)
     show_shadow: bool = True
     highlight_word: str = ""
     show_chips: bool = True

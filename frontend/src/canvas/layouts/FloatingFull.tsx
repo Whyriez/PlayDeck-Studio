@@ -49,10 +49,7 @@ export function FloatingFullLayout({
             onEditField={onEditField}
           />
         </div>
-        <div
-          className="w-[57%] flex flex-col items-center justify-center relative"
-          style={{ transform: `translateY(${slide.config.device_offset_y}px)` }}
-        >
+        <div className="w-[57%] flex flex-col items-center justify-center relative">
           <DeviceFrame
             frame={theme.device_frame}
             screenshot={primaryScreenshot}
@@ -91,10 +88,7 @@ export function FloatingFullLayout({
           />
         </div>
 
-        <div
-          className="flex-1 w-full relative flex flex-col items-center justify-center z-20"
-          style={{ transform: `translateY(${slide.config.device_offset_y}px)` }}
-        >
+        <div className="flex-1 w-full relative flex flex-col items-center justify-center z-20">
           <DeviceFrame
             frame={theme.device_frame}
             screenshot={primaryScreenshot}
@@ -141,10 +135,7 @@ export function FloatingFullLayout({
         />
       </div>
 
-      <div
-        className="relative flex flex-col items-center z-20"
-        style={{ transform: `translateY(${slide.config.device_offset_y}px)` }}
-      >
+      <div className="relative flex flex-col items-center z-20">
         <DeviceFrame
           frame={theme.device_frame}
           screenshot={primaryScreenshot}

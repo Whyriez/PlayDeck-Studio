@@ -57,7 +57,7 @@ export function AngledSlideLayout({
         <div
           className={`w-[57%] flex justify-center ${isRight ? 'order-2' : 'order-1'}`}
           style={{
-            transform: `translateY(${slide.config.device_offset_y}px) rotate(${isRight ? -6 : 6}deg)`,
+            transform: `rotate(${isRight ? -6 : 6}deg)`,
           }}
         >
           <DeviceFrame
@@ -104,7 +104,7 @@ export function AngledSlideLayout({
             style={{
               right: isRight ? '-110px' : undefined,
               left: !isRight ? '-110px' : undefined,
-              transform: `translateY(${slide.config.device_offset_y}px) rotate(${isRight ? -4 : 4}deg)`,
+              transform: `rotate(${isRight ? -4 : 4}deg)`,
               transformOrigin: 'center center',
             }}
           >
@@ -143,7 +143,7 @@ export function AngledSlideLayout({
       <div
         className="absolute z-20"
         style={{
-          top: `${pm.deviceTop + slide.config.device_offset_y}px`,
+          top: `${pm.deviceTop}px`,
           right: isRight ? '-40px' : undefined,
           left: !isRight ? '-40px' : undefined,
           transform: `rotate(${isRight ? -7 : 7}deg)`,

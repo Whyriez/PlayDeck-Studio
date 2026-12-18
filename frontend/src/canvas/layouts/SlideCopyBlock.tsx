@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useContext, useState } from 'react';
+import { CanvasInteractionContext, CanvasTransformBox } from '../CanvasTransformBox';
 import { FONT_PAIRINGS } from '../../styles/fonts';
 import { hexToRgba } from '../../utils/color';
 import type { DeckTheme, Slide, TextAlign } from '../../types/studio';
@@ -53,9 +54,12 @@ export function SlideCopyBlock({
   onEditField,
 }: SlideCopyBlockProps) {
   const [editing, setEditing] = useState<'badge_text' | 'headline' | 'subheadline' | null>(null);
+  const interaction = useContext(CanvasInteractionContext);
   const fonts = FONT_PAIRINGS[theme.font_pairing] ?? FONT_PAIRINGS.modern_tech;
   const resolvedAlign = align ?? slide.config.text_align;
   const headlineSize = Math.round(headlineBasePx * slide.config.headline_scale);
+  const widthPct = slide.config.copy_width_pct ?? 100;
+  const effectiveMaxWidth = Math.round(maxWidth * (widthPct / 100));
 
   const alignItemsClass =
     resolvedAlign === 'left' ? 'items-start text-left' : resolvedAlign === 'right' ? 'items-end text-right' : 'items-center text-center';
@@ -63,12 +67,49 @@ export function SlideCopyBlock({
   const ringStyle = (field: 'badge_text' | 'headline' | 'subheadline') =>
     interactive && editing === field
       ? { outline: '3px solid var(--accent-signal)', outlineOffset: '8px', borderRadius: '8px' }
-      : interactive
-        ? { cursor: 'text' }
-        : undefined;
+      : undefined;
 
   return (
-    <div className={`flex flex-col ${alignItemsClass}`} style={{ maxWidth: `${maxWidth}px`, width: '100%' }}>
+    <CanvasTransformBox
+      elementId="copy"
+      label="Text Block"
+      offsetX={slide.config.copy_offset_x ?? 0}
+      offsetY={slide.config.copy_offset_y ?? 0}
+      scale={slide.config.headline_scale}
+      minScale={0.45}
+      maxScale={2.2}
+      allowResize
+      allowWidthResize
+      widthPct={widthPct}
+      widthResizeSymmetric={resolvedAlign === 'center'}
+      dragDisabled={editing !== null}
+      className={`flex flex-col ${alignItemsClass}`}
+      style={{ maxWidth: `${effectiveMaxWidth}px`, width: '100%' }}
+      onChange={(next, phase) => {
+        interaction?.onPatchConfig?.(
+          (cfg) => ({
+            ...cfg,
+            copy_offset_x: next.offsetX,
+            copy_offset_y: next.offsetY,
+            headline_scale: next.scale,
+            copy_width_pct: next.widthPct ?? cfg.copy_width_pct ?? null,
+          }),
+          { pushHistory: phase === 'start', persist: phase === 'end' }
+        );
+      }}
+      onReset={() => {
+        interaction?.onPatchConfig?.(
+          (cfg) => ({
+            ...cfg,
+            copy_offset_x: 0,
+            copy_offset_y: 0,
+            headline_scale: 1,
+            copy_width_pct: null,
+          }),
+          { pushHistory: true, persist: true }
+        );
+      }}
+    >
       {slide.config.show_badge && (slide.badge_text || interactive) && (
         <div className="mb-6">
           {interactive && editing === 'badge_text' ? (
@@ -92,7 +133,12 @@ export function SlideCopyBlock({
             />
           ) : (
             <span
-              onClick={() => interactive && setEditing('badge_text')}
+              onDoubleClick={(e) => {
+                if (!interactive) return;
+                e.stopPropagation();
+                setEditing('badge_text');
+              }}
+              title={interactive ? 'Drag to move · Double-click to edit badge' : undefined}
               className="inline-flex items-center gap-3 px-6 py-2.5 rounded-full uppercase tracking-[0.14em]"
               style={{
                 backgroundColor: theme.badge_bg_color,
@@ -143,7 +189,12 @@ export function SlideCopyBlock({
         />
       ) : (
         <h1
-          onClick={() => interactive && setEditing('headline')}
+          onDoubleClick={(e) => {
+            if (!interactive) return;
+            e.stopPropagation();
+            setEditing('headline');
+          }}
+          title={interactive ? 'Drag to move · Double-click to edit headline' : undefined}
           className="m-0 break-words"
           style={{
             color: theme.headline_color,
@@ -187,7 +238,12 @@ export function SlideCopyBlock({
             />
           ) : (
             <p
-              onClick={() => interactive && setEditing('subheadline')}
+              onDoubleClick={(e) => {
+                if (!interactive) return;
+                e.stopPropagation();
+                setEditing('subheadline');
+              }}
+              title={interactive ? 'Drag to move · Double-click to edit subheadline' : undefined}
               className="m-0 break-words"
               style={{
                 color: theme.subheadline_color,
@@ -203,6 +259,6 @@ export function SlideCopyBlock({
           )}
         </div>
       )}
-    </div>
+    </CanvasTransformBox>
   );
 }

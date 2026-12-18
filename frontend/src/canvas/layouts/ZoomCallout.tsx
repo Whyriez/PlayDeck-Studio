@@ -57,7 +57,7 @@ export function ZoomCalloutLayout({
         <div
           className="w-[57%] flex justify-center"
           style={{
-            transform: `translateY(${shiftY + slide.config.device_offset_y}px) scale(1.14)`,
+            transform: `translateY(${shiftY}px) scale(1.14)`,
           }}
         >
           <DeviceFrame
@@ -98,10 +98,7 @@ export function ZoomCalloutLayout({
             />
           </div>
 
-          <div
-            className="flex-1 w-full flex items-center justify-center z-20"
-            style={{ transform: `translateY(${slide.config.device_offset_y}px)` }}
-          >
+          <div className="flex-1 w-full flex items-center justify-center z-20">
             <DeviceFrame
               frame={theme.device_frame}
               screenshot={primaryScreenshot}
@@ -119,7 +116,7 @@ export function ZoomCalloutLayout({
         <div
           className="absolute left-1/2 z-20"
           style={{
-            top: `${Math.round(canvasHeight * 0.065) + slide.config.device_offset_y}px`,
+            top: `${Math.round(canvasHeight * 0.065)}px`,
             transform: 'translateX(-50%)',
           }}
         >
@@ -183,7 +180,7 @@ export function ZoomCalloutLayout({
         <div
           className="absolute left-1/2 z-20"
           style={{
-            top: `${pm.zoomTopOffset + slide.config.device_offset_y}px`,
+            top: `${pm.zoomTopOffset}px`,
             transform: 'translateX(-50%) scale(1.16)',
             transformOrigin: 'top center',
           }}
@@ -205,7 +202,7 @@ export function ZoomCalloutLayout({
       <div
         className="absolute left-1/2 z-20"
         style={{
-          top: `${pm.zoomBottomOffset + slide.config.device_offset_y}px`,
+          top: `${pm.zoomBottomOffset}px`,
           transform: 'translateX(-50%) scale(1.12)',
           transformOrigin: 'top center',
         }}
