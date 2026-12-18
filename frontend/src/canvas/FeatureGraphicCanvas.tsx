@@ -52,19 +52,22 @@ export function FeatureGraphicCanvas({
   const renderCopy = (align: 'left' | 'center') => (
     <div className={`flex flex-col ${align === 'center' ? 'items-center text-center' : 'items-start text-left'}`}>
       <span
-        className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full uppercase tracking-[0.12em] mb-3.5"
+        data-export-pill="true"
+        className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full uppercase tracking-[0.12em] mb-3.5 whitespace-nowrap"
         style={{
           backgroundColor: theme.badge_bg_color,
           color: theme.badge_text_color,
           fontFamily: fonts.bodyFamily,
           fontWeight: 700,
           fontSize: '13px',
+          lineHeight: 1.15,
+          whiteSpace: 'nowrap',
           border: `1px solid ${theme.badge_text_color}44`,
         }}
       >
         <span
           aria-hidden="true"
-          className="w-1.5 h-1.5 rounded-full inline-block"
+          className="w-1.5 h-1.5 rounded-full inline-block shrink-0"
           style={{ backgroundColor: theme.accent_color }}
         />
         {appName}
@@ -153,7 +156,8 @@ export function FeatureGraphicCanvas({
             return (
               <span
                 key={`${chip.text}-${idx}`}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full"
+                data-export-pill="true"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full whitespace-nowrap"
                 style={{
                   backgroundColor: isDarkBg ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.88)',
                   border: `1px solid ${hexToRgba(theme.headline_color, isDarkBg ? 0.16 : 0.12)}`,
@@ -161,9 +165,11 @@ export function FeatureGraphicCanvas({
                   fontFamily: fonts.bodyFamily,
                   fontWeight: 600,
                   fontSize: '13px',
+                  lineHeight: 1.15,
+                  whiteSpace: 'nowrap',
                 }}
               >
-                <span style={{ color: theme.accent_color }}>
+                <span className="shrink-0" style={{ color: theme.accent_color }}>
                   <Icon size={13} strokeWidth={2.2} />
                 </span>
                 {chip.text}

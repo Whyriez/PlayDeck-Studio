@@ -206,7 +206,8 @@ export function FloatingChipsLayer({
             }}
           >
             <div
-              className="flex items-center rounded-[22px]"
+              data-export-pill="true"
+              className="flex items-center rounded-[22px] whitespace-nowrap"
               style={{
                 gap: `${Math.round(16 * chipScale)}px`,
                 padding: `${Math.round(14 * chipScale)}px ${Math.round(22 * chipScale)}px`,

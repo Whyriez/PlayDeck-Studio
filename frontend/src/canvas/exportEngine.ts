@@ -10,6 +10,15 @@ function exportNodeFilter(node: Node): boolean {
   return true;
 }
 
+function fixClonedPillMetrics(cloned: Node): void {
+  if (cloned instanceof HTMLElement && cloned.dataset.exportPill === 'true') {
+    cloned.style.width = 'auto';
+    cloned.style.height = 'auto';
+    cloned.style.minWidth = 'max-content';
+    cloned.style.whiteSpace = 'nowrap';
+  }
+}
+
 async function waitForRenderReady(element: HTMLElement): Promise<void> {
   // 1. Wait for all Google Fonts to finish loading
   await document.fonts.ready;
@@ -50,6 +59,7 @@ export async function renderElementToExactPng(
     scale: 1,
     features: { removeControlCharacter: true },
     filter: exportNodeFilter,
+    onCloneEachNode: fixClonedPillMetrics,
   });
 
   const res = await fetch(dataUrl);
@@ -69,6 +79,7 @@ export async function renderElementToTransparentPng(element: HTMLElement): Promi
     backgroundColor: null,
     features: { removeControlCharacter: true },
     filter: exportNodeFilter,
+    onCloneEachNode: fixClonedPillMetrics,
   });
 
   const res = await fetch(dataUrl);

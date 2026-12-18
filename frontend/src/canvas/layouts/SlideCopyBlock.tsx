@@ -133,19 +133,22 @@ export function SlideCopyBlock({
             />
           ) : (
             <span
+              data-export-pill="true"
               onDoubleClick={(e) => {
                 if (!interactive) return;
                 e.stopPropagation();
                 setEditing('badge_text');
               }}
               title={interactive ? 'Drag to move · Double-click to edit badge' : undefined}
-              className="inline-flex items-center gap-3 px-6 py-2.5 rounded-full uppercase tracking-[0.14em]"
+              className="inline-flex items-center gap-3 px-6 py-2.5 rounded-full uppercase tracking-[0.14em] whitespace-nowrap"
               style={{
                 backgroundColor: theme.badge_bg_color,
                 color: theme.badge_text_color,
                 fontFamily: fonts.bodyFamily,
                 fontWeight: 700,
                 fontSize: '25px',
+                lineHeight: 1.15,
+                whiteSpace: 'nowrap',
                 border: `1.5px solid ${theme.badge_text_color}44`,
                 boxShadow: `0 8px 24px -8px ${hexToRgba(theme.accent_color, 0.35)}`,
                 ...ringStyle('badge_text'),
@@ -153,7 +156,7 @@ export function SlideCopyBlock({
             >
               <span
                 aria-hidden="true"
-                className="w-2.5 h-2.5 rounded-full inline-block"
+                className="w-2.5 h-2.5 rounded-full inline-block shrink-0"
                 style={{ backgroundColor: theme.accent_color }}
               />
               {slide.badge_text || 'BADGE'}
