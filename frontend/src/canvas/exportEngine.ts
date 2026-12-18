@@ -70,9 +70,30 @@ function applyNoWrapToPillElement(el: HTMLElement): void {
   }
 }
 
+function applyUnfrozenTextMetrics(el: HTMLElement): void {
+  for (const prop of ['width', 'height', 'inline-size', 'block-size']) {
+    el.style.removeProperty(prop);
+  }
+  el.style.setProperty('width', '100%', 'important');
+  el.style.setProperty('inline-size', '100%', 'important');
+  el.style.setProperty('height', 'auto', 'important');
+  el.style.setProperty('block-size', 'auto', 'important');
+
+  for (const child of Array.from(el.children)) {
+    if (!(child instanceof HTMLElement)) continue;
+    for (const prop of ['width', 'height', 'inline-size', 'block-size']) {
+      child.style.removeProperty(prop);
+    }
+  }
+}
+
 function fixClonedPillMetrics(cloned: Node): void {
-  if (cloned instanceof HTMLElement && cloned.dataset.exportPill === 'true') {
+  if (!(cloned instanceof HTMLElement)) return;
+  if (cloned.dataset.exportPill === 'true') {
     applyNoWrapToPillElement(cloned);
+  }
+  if (cloned.dataset.exportText === 'true') {
+    applyUnfrozenTextMetrics(cloned);
   }
 }
 
@@ -81,7 +102,11 @@ function fixAllClonedPills(cloned: Node): void {
   if (cloned.dataset.exportPill === 'true') {
     applyNoWrapToPillElement(cloned);
   }
+  if (cloned.dataset.exportText === 'true') {
+    applyUnfrozenTextMetrics(cloned);
+  }
   cloned.querySelectorAll<HTMLElement>('[data-export-pill="true"]').forEach(applyNoWrapToPillElement);
+  cloned.querySelectorAll<HTMLElement>('[data-export-text="true"]').forEach(applyUnfrozenTextMetrics);
 }
 
 async function waitForRenderReady(element: HTMLElement): Promise<void> {

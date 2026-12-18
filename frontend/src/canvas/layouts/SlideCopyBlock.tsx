@@ -204,13 +204,14 @@ export function SlideCopyBlock({
         />
       ) : (
         <h1
+          data-export-text="true"
           onDoubleClick={(e) => {
             if (!interactive) return;
             e.stopPropagation();
             setEditing('headline');
           }}
           title={interactive ? 'Drag to move · Double-click to edit headline' : undefined}
-          className="m-0 break-words"
+          className="w-full m-0 break-words"
           style={{
             color: theme.headline_color,
             fontFamily: fonts.headlineFamily,
@@ -253,13 +254,14 @@ export function SlideCopyBlock({
             />
           ) : (
             <p
+              data-export-text="true"
               onDoubleClick={(e) => {
                 if (!interactive) return;
                 e.stopPropagation();
                 setEditing('subheadline');
               }}
               title={interactive ? 'Drag to move · Double-click to edit subheadline' : undefined}
-              className="m-0 break-words"
+              className="w-full m-0 break-words"
               style={{
                 color: theme.subheadline_color,
                 fontFamily: fonts.bodyFamily,

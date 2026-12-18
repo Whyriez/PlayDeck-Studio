@@ -96,8 +96,9 @@ export function FeatureGraphicCanvas({
         />
       ) : (
         <h2
+          data-export-text="true"
           onClick={() => interactive && setEditing('headline')}
-          className="m-0 break-words"
+          className="w-full m-0 break-words"
           style={{
             color: theme.headline_color,
             fontFamily: fonts.headlineFamily,
@@ -134,8 +135,9 @@ export function FeatureGraphicCanvas({
         />
       ) : (
         <p
+          data-export-text="true"
           onClick={() => interactive && setEditing('tagline')}
-          className="m-0 mt-3 break-words"
+          className="w-full m-0 mt-3 break-words"
           style={{
             color: theme.subheadline_color,
             fontFamily: fonts.bodyFamily,
