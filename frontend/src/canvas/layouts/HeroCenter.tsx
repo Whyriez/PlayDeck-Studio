@@ -1,5 +1,11 @@
 import { DeviceFrame } from '../DeviceFrame';
-import { computeLandscapeDeviceWidth, getLandscapeLayoutMetrics, getPortraitLayoutMetrics } from './metrics';
+import {
+  computeLandscapeDeviceWidth,
+  computePortraitWebWidth,
+  getLandscapeLayoutMetrics,
+  getPortraitLayoutMetrics,
+  isLandscapeScreenshot,
+} from './metrics';
 import { SlideCopyBlock } from './SlideCopyBlock';
 import type { SlideLayoutRenderProps } from './types';
 
@@ -58,6 +64,48 @@ export function HeroCenterLayout({
   }
 
   const pm = getPortraitLayoutMetrics(canvasHeight);
+  const isWebShot = isLandscapeScreenshot(primaryScreenshot);
+
+  if (isWebShot) {
+    const webWidth = computePortraitWebWidth(canvasWidth, 0.9, slide.config.device_scale);
+    return (
+      <div className="relative z-20 w-full h-full flex flex-col items-center">
+        <div
+          className="w-full flex justify-center z-30"
+          style={{
+            paddingTop: `${Math.round(pm.padTop * 0.85)}px`,
+            paddingLeft: `${pm.padX}px`,
+            paddingRight: `${pm.padX}px`,
+          }}
+        >
+          <SlideCopyBlock
+            slide={slide}
+            theme={theme}
+            headlineBasePx={pm.headlinePx}
+            subheadlineBasePx={pm.subheadlinePx}
+            interactive={interactive}
+            onEditField={onEditField}
+          />
+        </div>
+        <div
+          className="flex-1 w-full flex items-center justify-center z-20"
+          style={{
+            paddingBottom: `${Math.round(pm.padBottom * 0.9)}px`,
+            transform: `translateY(${slide.config.device_offset_y}px)`,
+          }}
+        >
+          <DeviceFrame
+            frame={theme.device_frame}
+            screenshot={primaryScreenshot}
+            width={webWidth}
+            showShadow={slide.config.show_shadow}
+            bgPrimaryHex={theme.bg_primary}
+          />
+        </div>
+      </div>
+    );
+  }
+
   const devWidth = Math.round(760 * pm.deviceWidthScale * slide.config.device_scale);
 
   return (

@@ -2,8 +2,10 @@ import { hexToRgba } from '../../utils/color';
 import { DeviceFrame } from '../DeviceFrame';
 import {
   computeLandscapeDeviceWidth,
+  computePortraitWebWidth,
   getLandscapeLayoutMetrics,
   getPortraitLayoutMetrics,
+  isLandscapeScreenshot,
   resolveDeviceAspectRatio,
 } from './metrics';
 import { SlideCopyBlock } from './SlideCopyBlock';
@@ -64,6 +66,56 @@ export function FloatingFullLayout({
   }
 
   const pm = getPortraitLayoutMetrics(canvasHeight);
+  const isWebShot = isLandscapeScreenshot(primaryScreenshot);
+
+  if (isWebShot) {
+    const webWidth = computePortraitWebWidth(canvasWidth, 0.9, slide.config.device_scale);
+    return (
+      <div
+        className="relative z-20 w-full h-full flex flex-col items-center justify-between"
+        style={{
+          paddingTop: `${Math.round(pm.padTop * 0.84)}px`,
+          paddingBottom: `${Math.round(pm.padBottom * 0.78)}px`,
+          paddingLeft: `${pm.padX}px`,
+          paddingRight: `${pm.padX}px`,
+        }}
+      >
+        <div className="w-full flex justify-center z-30">
+          <SlideCopyBlock
+            slide={slide}
+            theme={theme}
+            headlineBasePx={pm.headlinePx}
+            subheadlineBasePx={pm.subheadlinePx}
+            interactive={interactive}
+            onEditField={onEditField}
+          />
+        </div>
+
+        <div
+          className="flex-1 w-full relative flex flex-col items-center justify-center z-20"
+          style={{ transform: `translateY(${slide.config.device_offset_y}px)` }}
+        >
+          <DeviceFrame
+            frame={theme.device_frame}
+            screenshot={primaryScreenshot}
+            width={webWidth}
+            showShadow={slide.config.show_shadow}
+            bgPrimaryHex={theme.bg_primary}
+          />
+          <div
+            aria-hidden="true"
+            className="mt-7 rounded-full"
+            style={{
+              width: `${Math.round(webWidth * 0.82)}px`,
+              height: '28px',
+              background: `radial-gradient(ellipse at center, ${hexToRgba('#000000', 0.34)} 0%, transparent 72%)`,
+            }}
+          />
+        </div>
+      </div>
+    );
+  }
+
   const aspect = resolveDeviceAspectRatio(theme.device_frame, primaryScreenshot);
   const computedWidth = Math.round(pm.floatingTargetHeight * aspect * slide.config.device_scale);
   const clampedWidth = Math.min(Math.round(780 * pm.deviceWidthScale), Math.max(320, computedWidth));

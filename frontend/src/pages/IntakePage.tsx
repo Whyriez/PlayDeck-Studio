@@ -28,6 +28,7 @@ import { analyzeProjectStream, api, extractFilesFromDataTransfer } from '../api/
 import { TopBar } from '../components/layout/TopBar';
 import { ProviderSettingsModal } from '../components/settings/ProviderSettingsModal';
 import {
+  CANVAS_PRESETS,
   CANVAS_PRESET_LIST,
   formatDeckLabel,
   getAssetUrl,
@@ -273,6 +274,9 @@ export function IntakePage() {
               setLanguage(latest.language);
             }
             setCanvasPreset(latest.canvas_preset);
+            if (CANVAS_PRESETS[latest.canvas_preset]?.category === 'social') {
+              setIncludeFeatureGraphic(false);
+            }
           }
 
           const usedIds = new Set<string>();
@@ -558,7 +562,7 @@ export function IntakePage() {
           tone,
           visual_style: visualStyle,
           background_mode: backgroundMode,
-          include_feature_graphic: includeFeatureGraphic,
+          include_feature_graphic: isSocialPreset ? false : includeFeatureGraphic,
           custom_brand_hex: customBrandHex || null,
           device_frame_override:
             frameMode === 'unframed'
@@ -585,6 +589,7 @@ export function IntakePage() {
     }
   };
 
+  const isSocialPreset = CANVAS_PRESETS[canvasPreset]?.category === 'social';
   const baseLang = project?.decks[0]?.language ?? language;
   const fallbackCount = rawShots.filter(
     (s) => getScreenshotLocaleStatus(s, language, baseLang) === 'fallback'
@@ -1082,7 +1087,14 @@ export function IntakePage() {
                     <button
                       key={preset.id}
                       type="button"
-                      onClick={() => setCanvasPreset(preset.id)}
+                      onClick={() => {
+                        setCanvasPreset(preset.id);
+                        if (preset.category === 'social') {
+                          setIncludeFeatureGraphic(false);
+                        } else if (isSocialPreset && preset.category === 'store') {
+                          setIncludeFeatureGraphic(true);
+                        }
+                      }}
                       className="px-2.5 py-2 rounded-[7px] border text-left cursor-pointer transition-colors"
                       style={{
                         borderColor: active ? 'var(--accent-focus)' : 'var(--border-subtle)',
@@ -1265,15 +1277,17 @@ export function IntakePage() {
               )}
             </div>
 
-            <label className="flex items-center justify-between pt-1 cursor-pointer">
-              <span className="text-[13px] font-medium">Include Feature Graphic (1024×500)</span>
-              <input
-                type="checkbox"
-                checked={includeFeatureGraphic}
-                onChange={(e) => setIncludeFeatureGraphic(e.target.checked)}
-                className="w-4 h-4"
-              />
-            </label>
+            {!isSocialPreset && (
+              <label className="flex items-center justify-between pt-1 cursor-pointer">
+                <span className="text-[13px] font-medium">Include Feature Graphic (1024×500)</span>
+                <input
+                  type="checkbox"
+                  checked={includeFeatureGraphic}
+                  onChange={(e) => setIncludeFeatureGraphic(e.target.checked)}
+                  className="w-4 h-4"
+                />
+              </label>
+            )}
 
             {errorMsg && (
               <div

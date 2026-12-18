@@ -43,6 +43,7 @@ interface ChipPlacement {
 function getChipPlacements(
   layout: LayoutVariant,
   isLandscape: boolean,
+  isLandscapeShot: boolean,
   canvasWidth: number,
   canvasHeight: number
 ): [ChipPlacement, ChipPlacement] {
@@ -50,6 +51,18 @@ function getChipPlacements(
     return [
       { top: Math.round(canvasHeight * 0.12), right: Math.round(canvasWidth * 0.035), rotate: 2 },
       { bottom: Math.round(canvasHeight * 0.11), left: Math.round(canvasWidth * 0.45), rotate: -2 },
+    ];
+  }
+  if (isLandscapeShot) {
+    if (layout === 'hero_bottom_text' || layout === 'bottom_zoom_callout') {
+      return [
+        { top: Math.round(canvasHeight * 0.04), left: 40, rotate: -2.5 },
+        { top: Math.round(canvasHeight * 0.49), right: 40, rotate: 2 },
+      ];
+    }
+    return [
+      { top: Math.round(canvasHeight * 0.34), left: 36, rotate: -2.5 },
+      { bottom: Math.round(canvasHeight * 0.065), right: 36, rotate: 2 },
     ];
   }
   const yScale = Math.min(1, canvasHeight / 1920);
@@ -95,6 +108,7 @@ interface FloatingChipsLayerProps {
   theme: DeckTheme;
   layout: LayoutVariant;
   isLandscape: boolean;
+  isLandscapeShot?: boolean;
   canvasWidth: number;
   canvasHeight: number;
 }
@@ -104,6 +118,7 @@ export function FloatingChipsLayer({
   theme,
   layout,
   isLandscape,
+  isLandscapeShot = false,
   canvasWidth,
   canvasHeight,
 }: FloatingChipsLayerProps) {
@@ -112,7 +127,7 @@ export function FloatingChipsLayer({
 
   const fonts = FONT_PAIRINGS[theme.font_pairing] ?? FONT_PAIRINGS.modern_tech;
   const isDarkBg = relativeLuminance(theme.bg_primary) < 0.4;
-  const placements = getChipPlacements(layout, isLandscape, canvasWidth, canvasHeight);
+  const placements = getChipPlacements(layout, isLandscape, isLandscapeShot, canvasWidth, canvasHeight);
   const chipScale = isLandscape
     ? Math.max(0.84, Math.min(1, canvasWidth / 1920))
     : Math.max(0.76, Math.min(1, canvasHeight / 1920));

@@ -1,6 +1,12 @@
 import { hexToRgba } from '../../utils/color';
 import { DeviceFrame } from '../DeviceFrame';
-import { computeLandscapeDeviceWidth, getLandscapeLayoutMetrics, getPortraitLayoutMetrics } from './metrics';
+import {
+  computeLandscapeDeviceWidth,
+  computePortraitWebWidth,
+  getLandscapeLayoutMetrics,
+  getPortraitLayoutMetrics,
+  isLandscapeScreenshot,
+} from './metrics';
 import { SlideCopyBlock } from './SlideCopyBlock';
 import type { SlideLayoutRenderProps } from './types';
 
@@ -59,14 +65,20 @@ export function HeroBottomTextLayout({
   }
 
   const pm = getPortraitLayoutMetrics(canvasHeight);
-  const devWidth = Math.round(740 * pm.deviceWidthScale * slide.config.device_scale);
+  const isWebShot = isLandscapeScreenshot(primaryScreenshot);
+  const devWidth = isWebShot
+    ? computePortraitWebWidth(canvasWidth, 0.92, slide.config.device_scale)
+    : Math.round(740 * pm.deviceWidthScale * slide.config.device_scale);
+  const portraitTop = isWebShot
+    ? Math.round(canvasHeight * 0.075) + slide.config.device_offset_y
+    : pm.heroBottomDeviceTop + slide.config.device_offset_y;
 
   return (
     <div className="relative z-20 w-full h-full flex flex-col justify-end">
       <div
         className="absolute left-1/2 z-20"
         style={{
-          top: `${pm.heroBottomDeviceTop + slide.config.device_offset_y}px`,
+          top: `${portraitTop}px`,
           transform: 'translateX(-50%)',
         }}
       >

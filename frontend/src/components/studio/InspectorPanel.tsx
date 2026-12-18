@@ -102,6 +102,7 @@ export function InspectorPanel({
   generatedAssets,
 }: InspectorPanelProps) {
   const selectedTarget = useStudioStore((s) => s.selectedTarget);
+  const setSelectedTarget = useStudioStore((s) => s.setSelectedTarget);
   const updateActiveDeck = useStudioStore((s) => s.updateActiveDeck);
   const updateSlideLocal = useStudioStore((s) => s.updateSlideLocal);
   const addGeneratedAsset = useStudioStore((s) => s.addGeneratedAsset);
@@ -667,12 +668,19 @@ export function InspectorPanel({
                         <button
                           key={preset.id}
                           type="button"
-                          onClick={() =>
+                          onClick={() => {
+                            const nextSocial = preset.category === 'social';
                             updateActiveDeck((d) => ({
                               ...d,
                               canvas_preset: preset.id,
-                            }))
-                          }
+                              feature_graphic: nextSocial
+                                ? { ...d.feature_graphic, enabled: false }
+                                : d.feature_graphic,
+                            }));
+                            if (nextSocial && selectedTarget === 'feature_graphic' && deck.slides[0]) {
+                              setSelectedTarget(deck.slides[0].id);
+                            }
+                          }}
                           className="px-2 py-1.5 rounded-[7px] border text-left cursor-pointer transition-colors"
                           style={{
                             borderColor: active ? 'var(--accent-focus)' : 'var(--border-subtle)',
@@ -828,8 +836,8 @@ export function InspectorPanel({
                     </div>
                     <input
                       type="range"
-                      min={0.75}
-                      max={1.15}
+                      min={0.65}
+                      max={1.65}
                       step={0.02}
                       value={activeSlide.config.device_scale}
                       onChange={(e) =>

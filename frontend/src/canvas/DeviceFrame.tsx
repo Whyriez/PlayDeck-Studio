@@ -66,7 +66,7 @@ export function DeviceFrame({
   const slideCfg = useContext(SlideConfigContext);
   const isDarkBg = relativeLuminance(bgPrimaryHex) < 0.4;
   const imgUrl = screenshot ? getAssetUrl(screenshot.file_path, screenshot.version) : null;
-  const isLandscapeShot = screenshot ? screenshot.width > screenshot.height : false;
+  const isLandscapeShot = screenshot ? screenshot.width > screenshot.height * 1.15 : false;
 
   const computedAspect =
     aspectRatio ??
@@ -81,6 +81,29 @@ export function DeviceFrame({
   const numPx = (n: number) => Math.max(1, Math.round(n * scaleFactor * 10) / 10);
 
   if (frame === 'none') {
+    if (isLandscapeShot && imgUrl && !screenshot?.edge_profile?.is_preframed) {
+      return (
+        <div
+          className={`relative overflow-hidden ${className}`}
+          style={{
+            width: `${width}px`,
+            borderRadius: px(16),
+            border: `1px solid ${isDarkBg ? 'rgba(255,255,255,0.14)' : 'rgba(15,23,42,0.10)'}`,
+            boxShadow: shadowCss,
+            backgroundColor: '#0B0B0A',
+          }}
+        >
+          <img
+            src={imgUrl}
+            alt=""
+            crossOrigin="anonymous"
+            className="block w-full h-auto select-none"
+            draggable={false}
+          />
+        </div>
+      );
+    }
+
     return (
       <div
         className={`relative ${className}`}
@@ -118,7 +141,7 @@ export function DeviceFrame({
         className={`relative overflow-hidden ${className}`}
         style={{
           width: `${width}px`,
-          borderRadius: px(44),
+          borderRadius: isLandscapeShot ? px(20) : px(44),
           border: `1.5px solid ${isDarkBg ? 'rgba(255,255,255,0.22)' : 'rgba(0,0,0,0.09)'}`,
           boxShadow: shadowCss,
           backgroundColor: '#0B0B0A',
@@ -131,6 +154,95 @@ export function DeviceFrame({
             crossOrigin="anonymous"
             className="block w-full h-auto select-none"
             style={{ imageRendering: 'auto' }}
+            draggable={false}
+          />
+        ) : (
+          <div className="w-full flex items-center justify-center text-white/40 text-2xl" style={{ aspectRatio: computedAspect }}>
+            No Screenshot
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // Landscape web / desktop screenshots get a sleek macOS Studio Browser Window frame instead of a phone bezel
+  if (isLandscapeShot) {
+    const isLightWindow = frame === 'ios_light' || frame === 'clay_light';
+    const winHeaderH = Math.max(24, Math.round(width * 0.036));
+    const winRadius = Math.max(12, Math.round(width * 0.02));
+    const dotSize = Math.max(7, Math.round(winHeaderH * 0.3));
+    const outerBg = isLightWindow ? '#F4F4F5' : '#18181B';
+    const headerBg = isLightWindow ? '#ECECEF' : '#1F2024';
+    const outerBorder = isLightWindow ? 'rgba(15, 23, 42, 0.12)' : 'rgba(255, 255, 255, 0.16)';
+    const dividerBorder = isLightWindow ? 'rgba(15, 23, 42, 0.08)' : 'rgba(255, 255, 255, 0.08)';
+    const pillBg = isLightWindow ? 'rgba(15, 23, 42, 0.06)' : 'rgba(255, 255, 255, 0.07)';
+
+    return (
+      <div
+        className={`relative overflow-hidden ${className}`}
+        style={{
+          width: `${width}px`,
+          borderRadius: `${winRadius}px`,
+          backgroundColor: outerBg,
+          border: `1.5px solid ${outerBorder}`,
+          boxShadow: shadowCss,
+        }}
+      >
+        <div
+          className="w-full flex items-center justify-between"
+          style={{
+            height: `${winHeaderH}px`,
+            backgroundColor: headerBg,
+            borderBottom: `1px solid ${dividerBorder}`,
+            paddingLeft: `${Math.round(winHeaderH * 0.48)}px`,
+            paddingRight: `${Math.round(winHeaderH * 0.48)}px`,
+          }}
+        >
+          <div className="flex items-center" style={{ gap: `${Math.max(5, Math.round(dotSize * 0.65))}px` }}>
+            <span
+              style={{
+                width: `${dotSize}px`,
+                height: `${dotSize}px`,
+                borderRadius: '999px',
+                backgroundColor: '#FF5F56',
+              }}
+            />
+            <span
+              style={{
+                width: `${dotSize}px`,
+                height: `${dotSize}px`,
+                borderRadius: '999px',
+                backgroundColor: '#FFBD2E',
+              }}
+            />
+            <span
+              style={{
+                width: `${dotSize}px`,
+                height: `${dotSize}px`,
+                borderRadius: '999px',
+                backgroundColor: '#27C93F',
+              }}
+            />
+          </div>
+
+          <div
+            style={{
+              width: '40%',
+              height: `${Math.max(12, Math.round(winHeaderH * 0.46))}px`,
+              borderRadius: '999px',
+              backgroundColor: pillBg,
+            }}
+          />
+
+          <div style={{ width: `${Math.round(dotSize * 4.3)}px` }} />
+        </div>
+
+        {imgUrl ? (
+          <img
+            src={imgUrl}
+            alt=""
+            crossOrigin="anonymous"
+            className="block w-full h-auto select-none"
             draggable={false}
           />
         ) : (

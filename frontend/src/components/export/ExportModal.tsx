@@ -84,6 +84,8 @@ export function ExportModal({ open, project, deck, onClose }: ExportModalProps) 
   if (!open) return null;
 
   const dims = CANVAS_PRESETS[deck.canvas_preset] ?? CANVAS_PRESETS.phone_1080x1920;
+  const isSocialDeck = dims.category === 'social';
+  const includeBanner = !isSocialDeck && deck.feature_graphic.enabled;
   const activeSlide =
     selectedTarget && selectedTarget !== 'feature_graphic'
       ? deck.slides.find((s) => s.id === selectedTarget) ?? deck.slides[0]
@@ -159,7 +161,7 @@ export function ExportModal({ open, project, deck, onClose }: ExportModalProps) 
   const handleExportFullZip = async () => {
     setExporting(true);
     setError(null);
-    const total = deck.slides.length + (deck.feature_graphic.enabled ? 1 : 0);
+    const total = deck.slides.length + (includeBanner ? 1 : 0);
     let done = 0;
 
     try {
@@ -183,7 +185,7 @@ export function ExportModal({ open, project, deck, onClose }: ExportModalProps) 
         done += 1;
       }
 
-      if (deck.feature_graphic.enabled) {
+      if (includeBanner) {
         setProgressText('Rendering Feature Graphic (1024×500)...');
         setProgressPct(Math.round((done / total) * 100));
         const fgBlob = await captureOffscreen({ kind: 'feature', width: 1024, height: 500 });
@@ -191,11 +193,14 @@ export function ExportModal({ open, project, deck, onClose }: ExportModalProps) 
         done += 1;
       }
 
-      setProgressText('Packaging ZIP & ASO copy bundle...');
-      zip.file('store_listing_copy.md', buildStoreListingMarkdown(project, deck));
+      setProgressText(isSocialDeck ? 'Packaging ZIP & caption copy...' : 'Packaging ZIP & ASO copy bundle...');
+      zip.file(isSocialDeck ? 'caption_copy.md' : 'store_listing_copy.md', buildStoreListingMarkdown(project, deck));
       setProgressPct(100);
 
-      await saveZipArchive(zip, `${project.slug}_${deck.language}_playstore_deck.zip`);
+      await saveZipArchive(
+        zip,
+        `${project.slug}_${deck.language}_${isSocialDeck ? 'social_deck' : 'playstore_deck'}.zip`
+      );
       setProgressText('ZIP archive ready!');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'ZIP export failed');
@@ -344,9 +349,15 @@ export function ExportModal({ open, project, deck, onClose }: ExportModalProps) 
               <div className="flex items-center gap-3 text-left">
                 <FileArchive size={18} />
                 <div>
-                  <div className="text-[13px] font-semibold">Export Full Play Store ZIP Bundle</div>
+                  <div className="text-[13px] font-semibold">
+                    {isSocialDeck ? 'Export Social Carousel ZIP Bundle' : 'Export Full Play Store ZIP Bundle'}
+                  </div>
                   <div className="text-[11px] opacity-80">
-                    All slides + Feature Graphic + store_listing_copy.md
+                    {isSocialDeck
+                      ? `All ${deck.slides.length} slides (${dims.ratio} · ${dims.width}×${dims.height}) + caption_copy.md`
+                      : includeBanner
+                        ? 'All slides + Feature Graphic + store_listing_copy.md'
+                        : 'All slides + store_listing_copy.md'}
                   </div>
                 </div>
               </div>
@@ -372,7 +383,7 @@ export function ExportModal({ open, project, deck, onClose }: ExportModalProps) 
               <Download size={15} style={{ color: 'var(--text-secondary)' }} />
             </button>
 
-            {deck.feature_graphic.enabled && (
+            {includeBanner && (
               <button
                 type="button"
                 disabled={exporting}

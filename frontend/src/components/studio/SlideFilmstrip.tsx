@@ -197,6 +197,7 @@ export function SlideFilmstrip({
   };
 
   const bannerSelected = selectedTarget === 'feature_graphic';
+  const isSocialDeck = CANVAS_PRESETS[deck.canvas_preset]?.category === 'social';
 
   return (
     <aside
@@ -355,87 +356,89 @@ export function SlideFilmstrip({
         </div>
       </div>
 
-      {/* Pinned Feature Graphic */}
-      <div
-        className="rounded-[8px] border p-2 transition-colors"
-        style={{
-          borderColor: bannerSelected ? 'var(--accent-focus)' : 'var(--border-subtle)',
-          borderWidth: bannerSelected ? '1.5px' : '1px',
-          backgroundColor: bannerSelected ? 'var(--bg-surface-subtle)' : 'var(--bg-app)',
-        }}
-      >
-        <div className="flex items-center justify-between mb-1.5">
-          <span
-            className="text-[10px] font-semibold uppercase tracking-wider flex items-center gap-1.5"
-            style={{ color: bannerSelected ? 'var(--text-primary)' : 'var(--text-secondary)' }}
-          >
-            <ImageIcon size={11} />
-            <span>Banner</span>
-            {bannerSelected && (
-              <span
-                className="w-1.5 h-1.5 rounded-full shrink-0"
-                style={{ backgroundColor: 'var(--accent-signal)' }}
-              />
-            )}
-          </span>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={deck.feature_graphic.enabled}
-            title="Include Feature Graphic in Export"
-            onClick={() =>
-              updateActiveDeck((d) => ({
-                ...d,
-                feature_graphic: { ...d.feature_graphic, enabled: !d.feature_graphic.enabled },
-              }))
-            }
-            className="w-7 h-4 rounded-full p-0.5 flex items-center transition-colors cursor-pointer"
-            style={{
-              backgroundColor: deck.feature_graphic.enabled ? 'var(--accent-primary)' : 'var(--border-strong)',
-              justifyContent: deck.feature_graphic.enabled ? 'flex-end' : 'flex-start',
-            }}
-          >
-            <span
-              className="w-3 h-3 rounded-full block transition-transform"
-              style={{
-                backgroundColor: deck.feature_graphic.enabled ? 'var(--accent-primary-text)' : 'var(--bg-surface)',
-              }}
-            />
-          </button>
-        </div>
-        <button
-          type="button"
-          onClick={() => setSelectedTarget('feature_graphic')}
-          className="block rounded-[4px] overflow-hidden border cursor-pointer relative"
+      {/* Pinned Feature Graphic (only for Play Store / Landscape decks) */}
+      {!isSocialDeck && (
+        <div
+          className="rounded-[8px] border p-2 transition-colors"
           style={{
-            width: `${fgWidth}px`,
-            height: `${fgHeight}px`,
-            opacity: deck.feature_graphic.enabled ? 1 : 0.45,
-            borderColor: 'var(--border-subtle)',
+            borderColor: bannerSelected ? 'var(--accent-focus)' : 'var(--border-subtle)',
+            borderWidth: bannerSelected ? '1.5px' : '1px',
+            backgroundColor: bannerSelected ? 'var(--bg-surface-subtle)' : 'var(--bg-app)',
           }}
         >
-          <div
+          <div className="flex items-center justify-between mb-1.5">
+            <span
+              className="text-[10px] font-semibold uppercase tracking-wider flex items-center gap-1.5"
+              style={{ color: bannerSelected ? 'var(--text-primary)' : 'var(--text-secondary)' }}
+            >
+              <ImageIcon size={11} />
+              <span>Banner</span>
+              {bannerSelected && (
+                <span
+                  className="w-1.5 h-1.5 rounded-full shrink-0"
+                  style={{ backgroundColor: 'var(--accent-signal)' }}
+                />
+              )}
+            </span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={deck.feature_graphic.enabled}
+              title="Include Feature Graphic in Export"
+              onClick={() =>
+                updateActiveDeck((d) => ({
+                  ...d,
+                  feature_graphic: { ...d.feature_graphic, enabled: !d.feature_graphic.enabled },
+                }))
+              }
+              className="w-7 h-4 rounded-full p-0.5 flex items-center transition-colors cursor-pointer"
+              style={{
+                backgroundColor: deck.feature_graphic.enabled ? 'var(--accent-primary)' : 'var(--border-strong)',
+                justifyContent: deck.feature_graphic.enabled ? 'flex-end' : 'flex-start',
+              }}
+            >
+              <span
+                className="w-3 h-3 rounded-full block transition-transform"
+                style={{
+                  backgroundColor: deck.feature_graphic.enabled ? 'var(--accent-primary-text)' : 'var(--bg-surface)',
+                }}
+              />
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSelectedTarget('feature_graphic')}
+            className="block rounded-[4px] overflow-hidden border cursor-pointer relative"
             style={{
-              width: '1024px',
-              height: '500px',
-              transform: `scale(${fgScale})`,
-              transformOrigin: 'top left',
-              pointerEvents: 'none',
+              width: `${fgWidth}px`,
+              height: `${fgHeight}px`,
+              opacity: deck.feature_graphic.enabled ? 1 : 0.45,
+              borderColor: 'var(--border-subtle)',
             }}
           >
-            <FeatureGraphicCanvas
-              config={deck.feature_graphic}
-              appName={appName}
-              theme={deck.theme}
-              screenshots={screenshots}
-              generatedAssets={generatedAssets}
-            />
+            <div
+              style={{
+                width: '1024px',
+                height: '500px',
+                transform: `scale(${fgScale})`,
+                transformOrigin: 'top left',
+                pointerEvents: 'none',
+              }}
+            >
+              <FeatureGraphicCanvas
+                config={deck.feature_graphic}
+                appName={appName}
+                theme={deck.theme}
+                screenshots={screenshots}
+                generatedAssets={generatedAssets}
+              />
+            </div>
+          </button>
+          <div className="mt-1 font-mono-tech text-[10px]" style={{ color: 'var(--text-muted)' }}>
+            1024×500
           </div>
-        </button>
-        <div className="mt-1 font-mono-tech text-[10px]" style={{ color: 'var(--text-muted)' }}>
-          1024×500
         </div>
-      </div>
+      )}
 
       {/* Slides Header */}
       <div className="flex items-center justify-between pt-1">

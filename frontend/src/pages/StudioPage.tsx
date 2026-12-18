@@ -27,6 +27,7 @@ import { SlideFilmstrip } from '../components/studio/SlideFilmstrip';
 import { StageViewport } from '../components/studio/StageViewport';
 import { useStudioStore } from '../store/useStudioStore';
 import {
+  CANVAS_PRESETS,
   formatDeckLabel,
   getScreenshotLocaleStatus,
   resolveScreenshotsForLocale,
@@ -40,6 +41,7 @@ export function StudioPage() {
 
   const project = useStudioStore((s) => s.project);
   const activeDeckId = useStudioStore((s) => s.activeDeckId);
+  const selectedTarget = useStudioStore((s) => s.selectedTarget);
   const viewMode = useStudioStore((s) => s.viewMode);
   const saveStatus = useStudioStore((s) => s.saveStatus);
   const studioTheme = useStudioStore((s) => s.studioTheme);
@@ -48,6 +50,7 @@ export function StudioPage() {
 
   const setProject = useStudioStore((s) => s.setProject);
   const setActiveDeckId = useStudioStore((s) => s.setActiveDeckId);
+  const setSelectedTarget = useStudioStore((s) => s.setSelectedTarget);
   const setViewMode = useStudioStore((s) => s.setViewMode);
   const toggleStudioTheme = useStudioStore((s) => s.toggleStudioTheme);
   const updateProjectMeta = useStudioStore((s) => s.updateProjectMeta);
@@ -115,6 +118,17 @@ export function StudioPage() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [undo, redo]);
+
+  const currentDeck = project?.decks.find((d) => d.id === activeDeckId) ?? project?.decks[0];
+
+  // Ensure IG / Social decks never open with the hidden Feature Graphic banner selected
+  useEffect(() => {
+    if (!currentDeck) return;
+    const isSocial = CANVAS_PRESETS[currentDeck.canvas_preset]?.category === 'social';
+    if (isSocial && selectedTarget === 'feature_graphic' && currentDeck.slides[0]) {
+      setSelectedTarget(currentDeck.slides[0].id);
+    }
+  }, [currentDeck, selectedTarget, setSelectedTarget]);
 
   if (loading) {
     return (

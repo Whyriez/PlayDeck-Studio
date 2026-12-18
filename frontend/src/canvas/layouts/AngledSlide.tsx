@@ -1,5 +1,11 @@
 import { DeviceFrame } from '../DeviceFrame';
-import { computeLandscapeDeviceWidth, getLandscapeLayoutMetrics, getPortraitLayoutMetrics } from './metrics';
+import {
+  computeLandscapeDeviceWidth,
+  computePortraitWebWidth,
+  getLandscapeLayoutMetrics,
+  getPortraitLayoutMetrics,
+  isLandscapeScreenshot,
+} from './metrics';
 import { SlideCopyBlock } from './SlideCopyBlock';
 import type { SlideLayoutRenderProps } from './types';
 
@@ -67,6 +73,54 @@ export function AngledSlideLayout({
   }
 
   const pm = getPortraitLayoutMetrics(canvasHeight);
+  const isWebShot = isLandscapeScreenshot(primaryScreenshot);
+
+  if (isWebShot) {
+    const webWidth = computePortraitWebWidth(canvasWidth, 1.08, slide.config.device_scale);
+    return (
+      <div className="relative z-20 w-full h-full flex flex-col">
+        <div
+          className={`w-full flex ${isRight ? 'justify-start' : 'justify-end'} z-30`}
+          style={{
+            paddingTop: `${Math.round(pm.padTop * 0.86)}px`,
+            paddingLeft: `${pm.padX}px`,
+            paddingRight: `${pm.padX}px`,
+          }}
+        >
+          <SlideCopyBlock
+            slide={slide}
+            theme={theme}
+            align={isRight ? 'left' : 'right'}
+            headlineBasePx={pm.headlinePx}
+            subheadlineBasePx={pm.subheadlinePx}
+            interactive={interactive}
+            onEditField={onEditField}
+          />
+        </div>
+
+        <div className="flex-1 relative w-full flex items-center z-20">
+          <div
+            className="absolute"
+            style={{
+              right: isRight ? '-110px' : undefined,
+              left: !isRight ? '-110px' : undefined,
+              transform: `translateY(${slide.config.device_offset_y}px) rotate(${isRight ? -4 : 4}deg)`,
+              transformOrigin: 'center center',
+            }}
+          >
+            <DeviceFrame
+              frame={theme.device_frame}
+              screenshot={primaryScreenshot}
+              width={webWidth}
+              showShadow={slide.config.show_shadow}
+              bgPrimaryHex={theme.bg_primary}
+            />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const devWidth = Math.round(780 * pm.deviceWidthScale * slide.config.device_scale);
 
   return (

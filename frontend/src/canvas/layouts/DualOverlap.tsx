@@ -1,5 +1,11 @@
 import { DeviceFrame } from '../DeviceFrame';
-import { computeLandscapeDeviceWidth, getLandscapeLayoutMetrics, getPortraitLayoutMetrics } from './metrics';
+import {
+  computeLandscapeDeviceWidth,
+  computePortraitWebWidth,
+  getLandscapeLayoutMetrics,
+  getPortraitLayoutMetrics,
+  isLandscapeScreenshot,
+} from './metrics';
 import { SlideCopyBlock } from './SlideCopyBlock';
 import type { SlideLayoutRenderProps } from './types';
 
@@ -99,6 +105,90 @@ export function DualOverlapLayout({
   }
 
   const pm = getPortraitLayoutMetrics(canvasHeight);
+  const isWebShot = isLandscapeScreenshot(primaryScreenshot);
+
+  if (isWebShot) {
+    const fgWebWidth = computePortraitWebWidth(canvasWidth, 0.8, slide.config.device_scale);
+    const bgWebWidth = computePortraitWebWidth(canvasWidth, 0.74, slide.config.device_scale);
+    const singleWebWidth = computePortraitWebWidth(canvasWidth, 0.9, slide.config.device_scale);
+
+    return (
+      <div className="relative z-20 w-full h-full flex flex-col items-center">
+        <div
+          className="w-full flex justify-center z-30"
+          style={{
+            paddingTop: `${Math.round(pm.padTop * 0.86)}px`,
+            paddingLeft: `${pm.padX}px`,
+            paddingRight: `${pm.padX}px`,
+          }}
+        >
+          <SlideCopyBlock
+            slide={slide}
+            theme={theme}
+            headlineBasePx={pm.headlinePx}
+            subheadlineBasePx={pm.subheadlinePx}
+            interactive={interactive}
+            onEditField={onEditField}
+          />
+        </div>
+
+        {hasSecondary ? (
+          <div className="flex-1 relative w-full z-20">
+            <div
+              className="absolute z-20"
+              style={{
+                left: '44px',
+                top: `${28 + slide.config.device_offset_y}px`,
+                transform: 'rotate(-2.5deg)',
+                opacity: 0.94,
+              }}
+            >
+              <DeviceFrame
+                frame={theme.device_frame}
+                screenshot={secondaryScreenshot}
+                width={bgWebWidth}
+                showShadow={slide.config.show_shadow}
+                bgPrimaryHex={theme.bg_primary}
+              />
+            </div>
+            <div
+              className="absolute z-25"
+              style={{
+                right: '44px',
+                bottom: `${56 - slide.config.device_offset_y}px`,
+                transform: 'rotate(2deg)',
+              }}
+            >
+              <DeviceFrame
+                frame={theme.device_frame}
+                screenshot={primaryScreenshot}
+                width={fgWebWidth}
+                showShadow={slide.config.show_shadow}
+                bgPrimaryHex={theme.bg_primary}
+              />
+            </div>
+          </div>
+        ) : (
+          <div
+            className="flex-1 w-full flex items-center justify-center z-20"
+            style={{
+              paddingBottom: `${Math.round(pm.padBottom * 0.8)}px`,
+              transform: `translateY(${slide.config.device_offset_y}px)`,
+            }}
+          >
+            <DeviceFrame
+              frame={theme.device_frame}
+              screenshot={primaryScreenshot}
+              width={singleWebWidth}
+              showShadow={slide.config.show_shadow}
+              bgPrimaryHex={theme.bg_primary}
+            />
+          </div>
+        )}
+      </div>
+    );
+  }
+
   const fgWidth = Math.round(660 * pm.deviceWidthScale * slide.config.device_scale);
   const bgWidth = Math.round(600 * pm.deviceWidthScale * slide.config.device_scale);
 

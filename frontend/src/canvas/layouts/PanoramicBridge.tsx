@@ -1,6 +1,12 @@
 import { hexToRgba } from '../../utils/color';
 import { DeviceFrame } from '../DeviceFrame';
-import { computeLandscapeDeviceWidth, getLandscapeLayoutMetrics, getPortraitLayoutMetrics } from './metrics';
+import {
+  computeLandscapeDeviceWidth,
+  computePortraitWebWidth,
+  getLandscapeLayoutMetrics,
+  getPortraitLayoutMetrics,
+  isLandscapeScreenshot,
+} from './metrics';
 import { SlideCopyBlock } from './SlideCopyBlock';
 import type { SlideLayoutRenderProps } from './types';
 
@@ -72,6 +78,67 @@ export function PanoramicBridgeLayout({
   }
 
   const pm = getPortraitLayoutMetrics(canvasHeight);
+  const isWebShot = isLandscapeScreenshot(primaryScreenshot);
+
+  if (isWebShot) {
+    const webWidth = computePortraitWebWidth(canvasWidth, 1.1, slide.config.device_scale);
+    return (
+      <div className="relative z-20 w-full h-full flex flex-col overflow-hidden">
+        <div
+          aria-hidden="true"
+          className="absolute inset-x-0 z-10 pointer-events-none"
+          style={{
+            top: `${pm.ribbonTop}px`,
+            height: `${pm.ribbonHeight}px`,
+            transform: `skewY(${anchorRight ? -5 : 5}deg)`,
+            background: `linear-gradient(90deg, ${hexToRgba(theme.accent_color, 0.18)}, ${hexToRgba(theme.bg_secondary, 0.45)})`,
+            borderTop: `1.5px solid ${hexToRgba(theme.accent_color, 0.28)}`,
+            borderBottom: `1.5px solid ${hexToRgba(theme.accent_color, 0.2)}`,
+          }}
+        />
+
+        <div
+          className={`w-full flex ${anchorRight ? 'justify-start' : 'justify-end'} z-30`}
+          style={{
+            paddingTop: `${Math.round(pm.padTop * 0.86)}px`,
+            paddingLeft: `${pm.padX}px`,
+            paddingRight: `${pm.padX}px`,
+          }}
+        >
+          <SlideCopyBlock
+            slide={slide}
+            theme={theme}
+            align={anchorRight ? 'left' : 'right'}
+            maxWidth={780}
+            headlineBasePx={pm.headlinePx}
+            subheadlineBasePx={pm.subheadlinePx}
+            interactive={interactive}
+            onEditField={onEditField}
+          />
+        </div>
+
+        <div className="flex-1 relative w-full flex items-center z-20">
+          <div
+            className="absolute"
+            style={{
+              right: anchorRight ? '-130px' : undefined,
+              left: !anchorRight ? '-130px' : undefined,
+              transform: `translateY(${slide.config.device_offset_y}px)`,
+            }}
+          >
+            <DeviceFrame
+              frame={theme.device_frame}
+              screenshot={primaryScreenshot}
+              width={webWidth}
+              showShadow={slide.config.show_shadow}
+              bgPrimaryHex={theme.bg_primary}
+            />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const devWidth = Math.round(820 * pm.deviceWidthScale * slide.config.device_scale);
 
   return (

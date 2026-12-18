@@ -1,6 +1,12 @@
 import { hexToRgba } from '../../utils/color';
 import { DeviceFrame } from '../DeviceFrame';
-import { computeLandscapeDeviceWidth, getLandscapeLayoutMetrics, getPortraitLayoutMetrics } from './metrics';
+import {
+  computeLandscapeDeviceWidth,
+  computePortraitWebWidth,
+  getLandscapeLayoutMetrics,
+  getPortraitLayoutMetrics,
+  isLandscapeScreenshot,
+} from './metrics';
 import { SlideCopyBlock } from './SlideCopyBlock';
 import type { SlideLayoutRenderProps } from './types';
 
@@ -64,14 +70,17 @@ export function SplitCardEditorialLayout({
   }
 
   const pm = getPortraitLayoutMetrics(canvasHeight);
-  const devWidth = Math.round(680 * pm.deviceWidthScale * slide.config.device_scale);
+  const isWebShot = isLandscapeScreenshot(primaryScreenshot);
+  const devWidth = isWebShot
+    ? computePortraitWebWidth(canvasWidth, 0.82, slide.config.device_scale)
+    : Math.round(680 * pm.deviceWidthScale * slide.config.device_scale);
 
   return (
     <div className="relative z-20 w-full h-full flex flex-col">
       <div
         className="flex flex-col justify-end z-30"
         style={{
-          height: `${pm.splitHeaderHeight}px`,
+          height: `${isWebShot ? Math.round(pm.splitHeaderHeight * 0.88) : pm.splitHeaderHeight}px`,
           paddingLeft: `${pm.padX}px`,
           paddingRight: `${pm.padX}px`,
           paddingTop: `${Math.round(pm.padTop * 0.84)}px`,
@@ -94,12 +103,17 @@ export function SplitCardEditorialLayout({
       </div>
 
       <div
-        className="flex-1 rounded-[44px] border overflow-hidden flex justify-center relative"
+        className={`flex-1 rounded-[44px] border overflow-hidden flex justify-center relative ${
+          isWebShot ? 'items-center' : ''
+        }`}
         style={{
           marginLeft: `${pm.splitCardPaddingX}px`,
           marginRight: `${pm.splitCardPaddingX}px`,
           marginBottom: `${pm.splitCardPaddingX}px`,
-          paddingTop: `${pm.splitCardPaddingTop}px`,
+          paddingTop: isWebShot ? `${Math.round(pm.splitCardPaddingTop * 0.7)}px` : `${pm.splitCardPaddingTop}px`,
+          paddingBottom: isWebShot ? `${Math.round(pm.splitCardPaddingTop * 0.7)}px` : undefined,
+          paddingLeft: isWebShot ? `${Math.round(pm.splitCardPaddingX * 0.45)}px` : undefined,
+          paddingRight: isWebShot ? `${Math.round(pm.splitCardPaddingX * 0.45)}px` : undefined,
           backgroundColor: hexToRgba(theme.bg_secondary, 0.72),
           borderColor: hexToRgba(theme.headline_color, 0.14),
         }}

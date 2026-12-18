@@ -408,6 +408,7 @@ def test_multi_resolution_and_aspect_ratio_presets(client: TestClient) -> None:
     completed = [l for l in res.text.splitlines() if l.startswith("data: ") and '"deck"' in l][0]
     deck_data = json.loads(completed.removeprefix("data: "))["deck"]
     assert deck_data["canvas_preset"] == "social_1080x1350"
+    assert deck_data["feature_graphic"]["enabled"] is False
 
     for next_preset in ("social_1080x1080", "social_1080x1440", "landscape_1440x1080", "landscape_1920x1080"):
         patched = client.patch(f"/api/decks/{deck_data['id']}", json={"canvas_preset": next_preset})

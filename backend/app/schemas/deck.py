@@ -72,7 +72,7 @@ class SlideConfig(BaseModel):
     show_badge: bool = True
     text_align: TextAlign = "center"
     headline_scale: float = Field(default=1.0, ge=0.6, le=1.6)
-    device_scale: float = Field(default=1.0, ge=0.6, le=1.4)
+    device_scale: float = Field(default=1.0, ge=0.6, le=1.8)
     device_offset_y: int = Field(default=0, ge=-300, le=300)
     show_shadow: bool = True
     highlight_word: str = ""

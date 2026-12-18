@@ -3,6 +3,7 @@ import { CanvasDecorLayer } from './CanvasDecorLayer';
 import { DeckThemeContext, SlideConfigContext } from './DeviceFrame';
 import { FloatingChipsLayer } from './FloatingChipsLayer';
 import { SLIDE_LAYOUTS } from './layouts';
+import { isLandscapeScreenshot } from './layouts/metrics';
 import {
   CANVAS_PRESETS,
   type CanvasPreset,
@@ -56,6 +57,7 @@ export function CanvasSlide({
         : 'top';
 
   const chips = slide.config.show_chips !== false ? slide.config.floating_chips ?? [] : [];
+  const isLandscapeShot = isLandscapeScreenshot(primaryScreenshot);
 
   return (
     <div
@@ -81,6 +83,7 @@ export function CanvasSlide({
         canvasWidth={dims.width}
         canvasHeight={dims.height}
         isLandscape={dims.isLandscape}
+        isLandscapeShot={isLandscapeShot}
       />
 
       <DeckThemeContext.Provider value={effectiveTheme}>
@@ -106,6 +109,7 @@ export function CanvasSlide({
           theme={effectiveTheme}
           layout={slide.layout_variant}
           isLandscape={dims.isLandscape}
+          isLandscapeShot={isLandscapeShot}
           canvasWidth={dims.width}
           canvasHeight={dims.height}
         />

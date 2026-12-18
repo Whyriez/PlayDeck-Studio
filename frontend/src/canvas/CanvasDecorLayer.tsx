@@ -7,6 +7,7 @@ interface CanvasDecorLayerProps {
   canvasWidth: number;
   canvasHeight: number;
   isLandscape: boolean;
+  isLandscapeShot?: boolean;
 }
 
 function getFocalCenter(
@@ -42,6 +43,7 @@ export function CanvasDecorLayer({
   canvasWidth,
   canvasHeight,
   isLandscape,
+  isLandscapeShot = false,
 }: CanvasDecorLayerProps) {
   const decor = theme.decor_style ?? 'editorial_glow';
   const isDark = relativeLuminance(theme.bg_primary) < 0.38;
@@ -163,17 +165,31 @@ export function CanvasDecorLayer({
 
         {/* Specular glass pedestal behind the device */}
         <div
-          style={{
-            position: 'absolute',
-            left: `${Math.max(48, focal.x - 420)}px`,
-            top: `${Math.max(120, focal.y - 360)}px`,
-            width: '840px',
-            height: '860px',
-            borderRadius: '64px',
-            background: `linear-gradient(155deg, ${hexToRgba(theme.headline_color, isDark ? 0.08 : 0.45)} 0%, ${hexToRgba(theme.bg_secondary, 0.16)} 100%)`,
-            border: `1.5px solid ${hexToRgba(theme.headline_color, isDark ? 0.15 : 0.22)}`,
-            transform: 'rotate(-2deg)',
-          }}
+          style={
+            isLandscapeShot && !isLandscape
+              ? {
+                  position: 'absolute',
+                  left: `${Math.max(40, focal.x - 480)}px`,
+                  top: `${Math.max(120, focal.y - 300)}px`,
+                  width: '960px',
+                  height: '600px',
+                  borderRadius: '44px',
+                  background: `linear-gradient(155deg, ${hexToRgba(theme.headline_color, isDark ? 0.08 : 0.45)} 0%, ${hexToRgba(theme.bg_secondary, 0.16)} 100%)`,
+                  border: `1.5px solid ${hexToRgba(theme.headline_color, isDark ? 0.15 : 0.22)}`,
+                  transform: 'rotate(-2deg)',
+                }
+              : {
+                  position: 'absolute',
+                  left: `${Math.max(48, focal.x - 420)}px`,
+                  top: `${Math.max(120, focal.y - 360)}px`,
+                  width: '840px',
+                  height: '860px',
+                  borderRadius: '64px',
+                  background: `linear-gradient(155deg, ${hexToRgba(theme.headline_color, isDark ? 0.08 : 0.45)} 0%, ${hexToRgba(theme.bg_secondary, 0.16)} 100%)`,
+                  border: `1.5px solid ${hexToRgba(theme.headline_color, isDark ? 0.15 : 0.22)}`,
+                  transform: 'rotate(-2deg)',
+                }
+          }
         />
 
         {/* Sweeping accent ribbon */}

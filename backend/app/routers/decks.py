@@ -222,6 +222,8 @@ async def analyze_project(
             fg_bg_asset_id: str | None = None
             degraded_to_mesh = False
 
+            effective_include_fg = payload.include_feature_graphic and not payload.canvas_preset.startswith("social_")
+
             if payload.background_mode == "ai_backdrop":
                 yield _sse_event(
                     "progress",
@@ -266,7 +268,7 @@ async def analyze_project(
                             },
                         )
 
-                if payload.include_feature_graphic and not degraded_to_mesh:
+                if effective_include_fg and not degraded_to_mesh:
                     fg_res, _ = await generate_backdrop_asset(
                         cfg=cfg,
                         project_id=project.id,
@@ -313,7 +315,7 @@ async def analyze_project(
             )
 
             fg_config = FeatureGraphicConfig(
-                enabled=payload.include_feature_graphic,
+                enabled=effective_include_fg,
                 layout_variant=fg_plan.layout_variant,
                 headline=fg_plan.headline,
                 highlight_word=fg_plan.highlight_word,

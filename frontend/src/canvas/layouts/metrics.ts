@@ -70,10 +70,30 @@ export function getLandscapeLayoutMetrics(
   };
 }
 
+export function isLandscapeScreenshot(screenshot: Screenshot | null | undefined): boolean {
+  return Boolean(
+    screenshot &&
+      screenshot.width > 0 &&
+      screenshot.height > 0 &&
+      screenshot.width > screenshot.height * 1.15
+  );
+}
+
+export function computePortraitWebWidth(
+  canvasWidth: number,
+  widthFraction: number,
+  deviceScale: number
+): number {
+  return Math.round(canvasWidth * widthFraction * deviceScale);
+}
+
 export function resolveDeviceAspectRatio(
   frame: DeviceFrame,
   screenshot: Screenshot | null | undefined
 ): number {
+  if (isLandscapeScreenshot(screenshot)) {
+    return screenshot!.width / screenshot!.height;
+  }
   if (frame === 'ios_titanium' || frame === 'ios_light') {
     return 255 / 527;
   }
@@ -92,7 +112,11 @@ export function computeLandscapeDeviceWidth(opts: {
   deviceScale: number;
 }): number {
   const aspect = resolveDeviceAspectRatio(opts.frame, opts.screenshot);
-  const maxWidthPx = Math.round(opts.canvasWidth * (opts.maxWidthFraction ?? 0.5));
+  const baseMax = opts.maxWidthFraction ?? 0.5;
+  const effectiveMaxFraction = isLandscapeScreenshot(opts.screenshot)
+    ? Math.min(0.6, baseMax + 0.08)
+    : baseMax;
+  const maxWidthPx = Math.round(opts.canvasWidth * effectiveMaxFraction);
   const widthFromHeight = Math.round(opts.heightBudget * aspect);
   const baseWidth = Math.max(300, Math.min(maxWidthPx, widthFromHeight));
   return Math.round(baseWidth * opts.deviceScale);

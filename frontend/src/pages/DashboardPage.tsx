@@ -21,7 +21,7 @@ import { api } from '../api/client';
 import { TopBar } from '../components/layout/TopBar';
 import { BackendConnectionModal } from '../components/settings/BackendConnectionModal';
 import { ProviderSettingsModal } from '../components/settings/ProviderSettingsModal';
-import { formatDeckLabel, getAssetUrl, type ProjectListItem } from '../types/studio';
+import { CANVAS_PRESETS, formatDeckLabel, getAssetUrl, type ProjectListItem } from '../types/studio';
 
 type DashboardViewMode = 'grid' | 'list';
 const VIEW_STORAGE_KEY = 'playdeck_dashboard_view';
@@ -498,7 +498,12 @@ export function DashboardPage() {
                       <div className="flex items-center flex-wrap gap-x-3 gap-y-1 font-mono-tech text-[11px]" style={{ color: 'var(--text-muted)' }}>
                         <span>
                           {latestDeck
-                            ? `${latestDeck.slide_count} slides${latestDeck.feature_graphic_enabled ? ' + Banner' : ''}`
+                            ? `${latestDeck.slide_count} slides${
+                                latestDeck.feature_graphic_enabled &&
+                                CANVAS_PRESETS[latestDeck.canvas_preset]?.category !== 'social'
+                                  ? ' + Banner'
+                                  : ''
+                              }`
                             : 'Draft project'}
                         </span>
                         <span>· {proj.screenshot_count} screens</span>
@@ -771,7 +776,12 @@ export function DashboardPage() {
                       >
                         <span>
                           {latestDeck
-                            ? `${latestDeck.slide_count} slides${latestDeck.feature_graphic_enabled ? ' + Banner' : ''}`
+                            ? `${latestDeck.slide_count} slides${
+                                latestDeck.feature_graphic_enabled &&
+                                CANVAS_PRESETS[latestDeck.canvas_preset]?.category !== 'social'
+                                  ? ' + Banner'
+                                  : ''
+                              }`
                             : `${proj.screenshot_count} raw screens`}
                         </span>
                         {latestDeck && <span>· {proj.screenshot_count} screens</span>}
